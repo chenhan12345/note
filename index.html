@@ -100,6 +100,7 @@ body.ruler #ruler{display:block}
 #pageInfo{font-size:14px;min-width:70px;text-align:center}
 input[type=color]{width:32px;height:32px;border:none;background:none;padding:0;cursor:pointer}
 html,body{touch-action:manipulation}
+#recent .fdtag{font-size:.78em;color:#2563eb;background:#eff6ff;border-radius:6px;padding:1px 6px;margin-left:4px;white-space:nowrap}
 #viewer{position:fixed;top:58px;left:0;right:0;bottom:0;overflow:auto;touch-action:none}
 body.hasTabs #viewer{top:102px}
 #tabs{position:fixed;top:58px;left:0;right:0;height:44px;background:#f4f6fa;border-bottom:1px solid var(--line);display:none;align-items:flex-end;gap:4px;padding:0 8px;z-index:19;overflow-x:auto;white-space:nowrap;scrollbar-width:none;touch-action:pan-x}
@@ -167,6 +168,7 @@ body.pres #pbar{display:flex}
 <div id="bar">
   <div class="grp">
     <button id="bHome" title="回到首頁／最近的筆記">🏠</button>
+    <button id="bFs" title="投影模式：隱藏工具列、頁面滿版 (F)">⛶ 投影</button>
     <button id="bOpen" title="開啟本機檔案">📂 開啟</button>
     <button id="bDrive" title="從 Google 雲端硬碟開啟">🟢 雲端硬碟</button>
     <button id="bScan" title="拍照掃描文件（可連續拍多頁）">📷 掃描</button>
@@ -202,7 +204,6 @@ body.pres #pbar{display:flex}
   <div class="grp">
     <button id="bStylus" title="切換手指的功能：捲動（預設）／書寫／自動">👆 手指：捲動</button>
     <button id="bSync" title="筆記同步到 Google 雲端硬碟">☁️ 同步</button>
-    <button id="bFs" title="投影模式：隱藏工具列、頁面滿版 (F)">⛶ 投影</button>
     <button id="bExport" class="primary" title="匯出含筆跡的 PDF">⬇ 匯出 PDF</button>
     <button id="bSet" title="Google 雲端硬碟設定">⚙️</button>
   </div>
@@ -347,12 +348,17 @@ $('#wBlank').onclick=()=>openBlank();
 ['dragleave','drop'].forEach(ev=>window.addEventListener(ev,e=>{e.preventDefault();if(ev==='dragleave'&&e.relatedTarget)return;$('#drop').style.display='none'}));
 window.addEventListener('drop',e=>{const f=[...e.dataTransfer.files];if(f.length)openFiles(f)});
 
+// 同一份檔案在不同分頁資料夾開啟 → 各自一份筆記（第一個資料夾維持舊鍵，相容既有筆記）
+function folderKey(base){if(!base||base.startsWith('blank:')||GR.cur===GR.list[0].id||/@g[0-9a-z]+$/.test(base))return base;
+  const k=base+'@'+GR.cur;if(TABS.some(t=>t.key===base)&&!TABS.some(t=>t.key===k))return base;return k}
+function folderOf(key,fb){const m=/@(g[0-9a-z]+)$/.exec(key||'');let g=m&&GR.list.find(x=>x.id===m[1]);
+  if(!g&&!m)g=GR.list.find(x=>x.tabs.some(t=>t.key===key));return g?g.name:(fb||'')}
 async function openFiles(files,key,keepFiles){
   const isPdf=f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name);
   const pdfs=files.filter(isPdf),pdf=pdfs[0];
   const rest=pdfs.slice(1);
   if(pdfs.length>1){
-    if(!key)key=pdf._key;toast(`已開啟 ${pdfs.length} 份 PDF，可在上方分頁切換`,3500)}
+    if(!key&&pdf._key)key=folderKey(pdf._key);toast(`已開啟 ${pdfs.length} 份 PDF，可在上方分頁切換`,3500)}
   const imgs=files.filter(f=>f.type.startsWith('image/'));
   if(!pdf&&!imgs.length){toast('只支援 PDF 或圖片檔');return}
   busy(true,'開啟中…');
@@ -365,20 +371,20 @@ async function openFiles(files,key,keepFiles){
         standardFontDataUrl:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/standard_fonts/'}).promise;
       for(let i=1;i<=S.pdf.numPages;i++){const pg=await S.pdf.getPage(i);const v=pg.getViewport({scale:1});
         S.pages.push({kind:'pdf',ref:i,w:v.width,h:v.height,strokes:[]})}
-      S.title=pdf.name;S.key=key||pdf._key||('local:'+pdf.name+':'+pdf.size);
+      S.title=pdf.name;S.key=key||folderKey(pdf._key||('local:'+pdf.name+':'+pdf.size));
       if(imgs.length&&pdfs.length===1)toast('已開啟 PDF（同時選取的圖片未載入）');
     }else{
       for(const f of imgs){const img=await loadImg(f);S.images.push(img);
         const w=800,h=Math.round(800*img.naturalHeight/img.naturalWidth);
         S.pages.push({kind:'image',ref:S.images.length-1,w,h,strokes:[]})}
       S.title=imgs.length>1?`${imgs[0].name} 等 ${imgs.length} 張`:imgs[0].name;
-      S.key=key||('local:'+imgs.map(f=>f.name+':'+f.size).join('|'));
+      S.key=key||folderKey('local:'+imgs.map(f=>f.name+':'+f.size).join('|'));
     }
     S.srcFiles=pdf?[pdf]:imgs;
     await restoreSaved();
     showDoc();
     await saveNow(true);
-    for(const f of rest){await importDoc(f,f._key||('local:'+f.name+':'+f.size))}renderTabs();
+    for(const f of rest){await importDoc(f,folderKey(f._key||('local:'+f.name+':'+f.size)))}renderTabs();
   }catch(err){console.error(err);toast('檔案開啟失敗：檔案可能損毀或受密碼保護')}
   busy(false);
 }
@@ -406,7 +412,8 @@ async function saveNow(withFiles){
   dirty=false;if(!S.key)return;const key=S.key;
   const rec={key,title:S.title,t:Date.now(),n:S.pages.length,kind:S.pages[0]?.kind||'blank',pos:curPos(),
     pages:S.pages.map(p=>({kind:p.kind,ref:p.ref,w:p.w,h:p.h,strokes:p.strokes}))};
-  try{const old=await DB.get('docs',key);if(old&&old.remote)rec.remote=old.remote}catch(_){}
+  let old=null;try{old=await DB.get('docs',key);if(old&&old.remote)rec.remote=old.remote}catch(_){}
+  rec.folder=folderOf(key,old&&old.folder);
   try{
     if(withFiles&&S.srcFiles&&S.srcFiles.length){const ex=await DB.get('files',key);
       if(!ex)await DB.put('files',{key,files:await Promise.all(S.srcFiles.map(async f=>({name:f.name,type:f.type,buf:await f.arrayBuffer()})))})}
@@ -438,7 +445,7 @@ async function renderRecents(){
   const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const ic=k=>k==='pdf'?'📄':k==='image'?'🖼️':'⬜';
   const fmt=t=>{const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
-  box.innerHTML='<h3>🕘 最近的筆記</h3>'+list.slice(0,30).map((d,i)=>`<div class="it" data-i="${i}"><span>${ic(d.kind)}</span><span class="nm">${esc(d.title)}</span><span class="mt">${d.n} 頁 · ${fmt(d.t)}${d.remote&&d.remote.id?' <span class="cl" title="已備份到雲端硬碟">☁️</span>':''}</span><button data-del="${i}" title="刪除這份筆記">✕</button></div>`).join('');
+  box.innerHTML='<h3>🕘 最近的筆記</h3>'+list.slice(0,30).map((d,i)=>`<div class="it" data-i="${i}"><span>${ic(d.kind)}</span><span class="nm">${esc(d.title)}${d.folder?` <span class="fdtag">📁 ${esc(d.folder)}</span>`:''}</span><span class="mt">${d.n} 頁 · ${fmt(d.t)}${d.remote&&d.remote.id?' <span class="cl" title="已備份到雲端硬碟">☁️</span>':''}</span><button data-del="${i}" title="刪除這份筆記">✕</button></div>`).join('');
   box.querySelectorAll('.it').forEach(el=>el.onclick=e=>{const del=e.target.closest('[data-del]');const d=list[+el.dataset.i];
     if(del){e.stopPropagation();if(confirm(`刪除「${d.title}」的筆記？${d.remote&&d.remote.id?'\n（雲端硬碟上的備份也會移到垃圾桶）':''}`)){cloudDelete(d);DB.del('docs',d.key);DB.del('files',d.key);try{localStorage.removeItem('nb:'+d.key)}catch(_){}GR.list.forEach(g=>g.tabs=g.tabs.filter(t=>t.key!==d.key));TABS=curGroup().tabs;saveTabs();renderTabs();renderRecents()}return}
     reopen(d.key)});
@@ -454,7 +461,7 @@ function curPos(){if(!S.pages.length||!pagesEl.scrollHeight)return null;return{z
 async function importDoc(f,key){ // 存進裝置但不顯示，加入分頁
   try{if(!(await DB.get('docs',key))){
       await DB.put('files',{key,files:[{name:f.name,type:f.type,buf:await f.arrayBuffer()}]});
-      await DB.put('docs',{key,title:f.name,t:Date.now(),n:0,kind:'pdf',pages:[]})}
+      await DB.put('docs',{key,title:f.name,t:Date.now(),n:0,kind:'pdf',pages:[],folder:folderOf(key)})}
     addTab(key,f.name,false)}catch(e){console.error(e)}}
 let TABS=[];try{TABS=JSON.parse(localStorage.getItem('nb-tabs')||'[]')}catch(e){}
 let GR=null;try{GR=JSON.parse(localStorage.getItem('nb-groups')||'null')}catch(e){}
@@ -1059,14 +1066,19 @@ async function pushDoc(key,remoteMap){
   if(d.kind!=='blank'&&!(rm.src&&rm.src.length)){const f=await DB.get('files',key);
     if(f){rm.src=[];for(const x of f.files){const id=await upload({name:x.name,parents:[fid],appProperties:{nbtype:'src',nbh:hashKey(key)}},new Blob([x.buf],{type:x.type}),x.type||'application/octet-stream');
         rm.src.push({id,name:x.name,type:x.type})}}}
-  const note={v:1,key,title:d.title,t:d.t,n:d.n,kind:d.kind,pos:d.pos||null,pages:d.pages,src:rm.src||[]};
-  const meta={name:d.title.replace(/[\\/]/g,'_')+'.筆記.json',appProperties:{nbtype:'note',nbh:hashKey(key),nbt:String(d.t)}};
+  const fd=folderOf(key,d.folder);
+  const note={v:1,key,title:d.title,folder:fd,t:d.t,n:d.n,kind:d.kind,pos:d.pos||null,pages:d.pages,src:rm.src||[]};
+  const meta={name:(fd?'['+fd+'] ':'')+d.title.replace(/[\\/]/g,'_')+'.筆記.json',appProperties:{nbtype:'note',nbh:hashKey(key),nbt:String(d.t)}};
   if(!rm.id)meta.parents=[fid];
   rm.id=await upload(meta,new Blob([JSON.stringify(note)],{type:'application/json'}),'application/json',rm.id);
   const cur=await DB.get('docs',key);if(cur){cur.remote=rm;await DB.put('docs',cur)}}
 async function pullDoc(r){
   const j=await(await gapiFetch(`${DAPI}/${r.id}?alt=media`)).json();if(!j||!j.key)return null;
-  await DB.put('docs',{key:j.key,title:j.title,t:j.t,n:j.n,kind:j.kind,pos:j.pos,pages:j.pages||[],remote:{id:r.id,src:j.src||[]}});return j.key}
+  await DB.put('docs',{key:j.key,title:j.title,folder:j.folder||'',t:j.t,n:j.n,kind:j.kind,pos:j.pos,pages:j.pages||[],remote:{id:r.id,src:j.src||[]}});
+  const m=/@(g[0-9a-z]+)$/.exec(j.key);   // 另一台裝置的資料夾 → 這台自動建立同名資料夾
+  if(m&&!GR.list.some(g=>g.id===m[1])){GR.list.push({id:m[1],name:(j.folder||'雲端資料夾').slice(0,30),tabs:[{key:j.key,title:j.title}]});saveTabs()}
+  else if(m){const g=GR.list.find(x=>x.id===m[1]);if(j.folder&&g.name!==j.folder&&!g.tabs.length)g.name=j.folder;if(!g.tabs.some(t=>t.key===j.key)){g.tabs.push({key:j.key,title:j.title});saveTabs()}}
+  return j.key}
 async function fetchSrc(key,src){const files=[];
   for(const x of src){const r=await gapiFetch(`${DAPI}/${x.id}?alt=media`);files.push({name:x.name,type:x.type,buf:await r.arrayBuffer()})}
   const rec={key,files};await DB.put('files',rec);return rec}
