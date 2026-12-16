@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>課堂白板 – PDF／圖片手寫標註｜大墩國中 Hank老師製作</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<style>
+:root{--bg:#e9ecf1;--bar:#ffffff;--line:#d9dee7;--txt:#1f2937;--acc:#2563eb}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;color:var(--txt);background:var(--bg);overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,dialog{-webkit-user-select:text;user-select:text}
+#bar{position:fixed;top:0;left:0;right:0;height:58px;background:var(--bar);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:6px;padding:0 10px;z-index:20;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+#bar::-webkit-scrollbar{display:none}
+.grp{display:flex;align-items:center;gap:4px;padding:0 6px;border-right:1px solid var(--line)}
+.grp:last-child{border-right:none}
+button,.btn{border:1px solid transparent;background:transparent;border-radius:10px;height:40px;min-width:40px;padding:0 10px;font-size:15px;cursor:pointer;color:var(--txt);display:inline-flex;align-items:center;justify-content:center;gap:4px;font-family:inherit}
+button:hover{background:#f1f4f9}
+button.on{background:#e0eaff;border-color:#b9cdfb;color:var(--acc)}
+button.primary{background:var(--acc);color:#fff}
+button.primary:hover{background:#1d4fd8}
+.sw{width:26px;height:26px;min-width:26px;border-radius:50%;padding:0;border:2px solid #fff;box-shadow:0 0 0 1px #c5ccd8}
+#colors{display:grid;grid-template-rows:repeat(2,22px);grid-auto-flow:column;gap:4px 6px;align-items:center}
+#colors .sw{width:22px;height:22px;min-width:22px;height:22px}
+#colors .cpk{grid-row:span 2;display:flex;flex-direction:column;align-items:center;font-size:10px;color:#6b7280;line-height:1}
+#colors .lz{box-shadow:0 0 0 1px #c5ccd8,0 0 6px 1px var(--g)}
+#recent{margin-top:26px;text-align:left}
+#toast{z-index:90}#busy{z-index:85}
+#scan{position:fixed;inset:0;background:#000;z-index:70;display:none;flex-direction:column;color:#fff;touch-action:none}
+#scan.on{display:flex}
+#scan button{color:#fff}#scan button:hover{background:rgba(255,255,255,.14)}
+#scan button.primary{background:var(--acc)}
+#scTop{height:56px;display:flex;align-items:center;gap:6px;padding:0 10px;background:#111;flex:none;overflow-x:auto;white-space:nowrap}
+#scTop .sp{flex:1}
+#scTop button.on{background:#fff;color:#111}
+#scFilt{display:flex;background:#2a2a2a;border-radius:12px;padding:2px}#scFilt button{height:36px}
+#scView{flex:1;position:relative;overflow:hidden}
+#scVideo,#scOv{position:absolute;left:0;top:0;width:100%;height:100%}
+#scVideo{object-fit:contain}
+#scFlash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+#scMsg{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);padding:7px 16px;border-radius:18px;font-size:15px;pointer-events:none;white-space:nowrap}
+#scMsg:empty{display:none}
+#scNoCam{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:20px;line-height:1.8}
+#scNoCam button{height:52px;font-size:16px;padding:0 20px;margin:6px;border:1px solid #555}
+#scBot{height:124px;display:flex;align-items:center;gap:14px;padding:0 14px;background:#111;flex:none}
+#scStrip{flex:1;min-width:0;display:flex;gap:8px;overflow-x:auto;height:108px;align-items:center;touch-action:pan-x}
+#scStrip .emp{color:#9ca3af;font-size:13px}
+#scStrip .th{position:relative;height:92px;min-width:50px;flex:none;border-radius:6px;overflow:hidden;border:2px solid #fff;background:#222;cursor:pointer;display:flex;align-items:center;justify-content:center}
+#scStrip .th img{height:88px;display:block}
+#scStrip .th b{position:absolute;left:3px;top:3px;background:var(--acc);font-size:11px;padding:0 6px;border-radius:8px}
+#scStrip .th em{position:absolute;right:2px;bottom:2px;font-style:normal;font-size:16px}
+#scShut{width:76px;height:76px;min-width:76px;border-radius:50%!important;border:5px solid #fff!important;background:#fff!important;box-shadow:inset 0 0 0 3px #111;flex:none;padding:0}
+#scShut:active{transform:scale(.9)}
+#scDone{height:50px;padding:0 18px;font-size:16px;flex:none}
+#scEdit{position:absolute;inset:0;background:#111;display:none;flex-direction:column;z-index:3}
+#scEdit.on{display:flex}
+#seTop{height:48px;display:flex;align-items:center;justify-content:center;font-size:15px;flex:none}
+#seView{flex:1;position:relative;touch-action:none}
+#seCv{position:absolute;left:0;top:0;width:100%;height:100%}
+#seBar{min-height:68px;display:flex;justify-content:center;align-items:center;gap:6px;flex-wrap:wrap;padding:6px;flex:none}
+#seBar button{border:1px solid #444;height:44px}
+#tabs .fd{height:34px;margin-bottom:3px;border:1px solid var(--line);background:#fff;font-weight:700;flex:none;max-width:200px;font-size:14px}
+#tabs .fd span{overflow:hidden;text-overflow:ellipsis;max-width:140px}
+#fdMenu{position:fixed;z-index:40;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:8px;min-width:260px;max-width:92vw;max-height:70vh;overflow:auto}
+#fdMenu .mh{font-size:12px;color:#6b7280;padding:6px 8px 4px}
+#fdMenu .fr{display:flex;align-items:center;gap:4px;padding:2px 4px 2px 10px;border-radius:10px;cursor:pointer;min-height:44px}
+#fdMenu .fr:hover{background:#f1f4f9}#fdMenu .fr.on{background:#e0eaff;color:var(--acc);font-weight:700}
+#fdMenu .fn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fdMenu .fc{font-size:12px;color:#6b7280;background:#eef1f6;border-radius:9px;padding:0 7px;margin-right:4px}
+#fdMenu .fr button{min-width:36px;height:36px;color:#6b7280}
+#fdMenu .fadd{width:100%;justify-content:flex-start;color:var(--acc);margin-top:2px}
+#fdMenu .mv{display:flex;flex-wrap:wrap;gap:6px;padding:2px 6px 6px}#fdMenu .mv button{border:1px solid var(--line)}
+#ruler{position:fixed;left:0;top:0;display:none;z-index:15;pointer-events:none;border:1px solid rgba(30,41,59,.45);border-radius:6px;
+  box-shadow:0 4px 16px rgba(0,0,0,.18);
+  background:
+   repeating-linear-gradient(90deg,rgba(30,41,59,.7) 0 1px,transparent 1px 50px) top/100% 22px no-repeat,
+   repeating-linear-gradient(90deg,rgba(30,41,59,.55) 0 1px,transparent 1px 10px) top/100% 11px no-repeat,
+   repeating-linear-gradient(90deg,rgba(30,41,59,.7) 0 1px,transparent 1px 50px) bottom/100% 22px no-repeat,
+   repeating-linear-gradient(90deg,rgba(30,41,59,.55) 0 1px,transparent 1px 10px) bottom/100% 11px no-repeat,
+   rgba(226,232,240,.72)}
+body.ruler #ruler{display:block}
+#ruler #rAng{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:15px;font-weight:700;color:#334155;background:rgba(255,255,255,.85);padding:2px 10px;border-radius:9px}
+#bShape{font-size:14px}
+#bSync.ok{color:#16a34a}#bSync.err{color:#dc2626;background:#fef2f2}#bSync.busy{color:#2563eb}
+#recent .cl{font-size:12px;margin-left:2px}
+#recent h3{font-size:16px;margin:0 0 8px}
+#recent .it{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;cursor:pointer;background:#fafbfd}
+#recent .it:active{background:#eef3ff}
+#recent .it .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#recent .it .mt{font-size:12px;color:#6b7280;white-space:nowrap}
+#recent .it button{height:32px;min-width:32px;color:#9ca3af}
+.sw.on{box-shadow:0 0 0 3px var(--acc)}
+.wd{min-width:34px;padding:0}
+.wd i{display:block;background:#333;border-radius:9px;width:18px}
+#title{font-weight:700;font-size:15px;max-width:220px;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
+#pageInfo{font-size:14px;min-width:70px;text-align:center}
+input[type=color]{width:32px;height:32px;border:none;background:none;padding:0;cursor:pointer}
+#viewer{position:fixed;top:58px;left:0;right:0;bottom:0;overflow:auto;touch-action:none}
+body.hasTabs #viewer{top:102px}
+#tabs{position:fixed;top:58px;left:0;right:0;height:44px;background:#f4f6fa;border-bottom:1px solid var(--line);display:none;align-items:flex-end;gap:4px;padding:0 8px;z-index:19;overflow-x:auto;white-space:nowrap;scrollbar-width:none;touch-action:pan-x}
+#tabs::-webkit-scrollbar{display:none}
+body.hasTabs #tabs{display:flex}
+#tabs .tb{display:inline-flex;align-items:center;gap:6px;height:36px;max-width:230px;padding:0 6px 0 12px;border:1px solid var(--line);border-bottom:none;border-radius:10px 10px 0 0;background:#e8ecf3;font-size:14px;cursor:pointer;flex:none}
+#tabs .tb .tn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}
+#tabs .tb.on{background:#fff;color:var(--acc);font-weight:700;height:40px}
+#tabs .tb .x{height:28px;min-width:28px;padding:0;border-radius:8px;color:#9ca3af;font-size:13px}
+#tabs .add{height:34px;min-width:34px;margin-bottom:3px;font-size:20px;color:#6b7280;flex:none}
+#welcome{touch-action:manipulation}
+#pages{padding:20px 14px 120px;display:flex;flex-direction:column;align-items:center;gap:18px;width:max-content;min-width:100%}
+.page{position:relative;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.12);flex:none}
+.page canvas{position:absolute;left:0;top:0;width:100%;height:100%}
+.page .ink{mix-blend-mode:multiply;touch-action:none}
+.page .num{position:absolute;right:-2px;bottom:-20px;font-size:12px;color:#7a8394}
+body.hand .page .ink{cursor:grab}
+body.pen .page .ink,body.hl .page .ink{cursor:crosshair}
+body.eraser .page .ink{cursor:cell}
+body.laser .page .ink{cursor:none}
+#welcome{max-width:640px;margin:40px auto;background:#fff;border-radius:18px;padding:34px;box-shadow:0 4px 24px rgba(0,0,0,.08);text-align:center}
+#welcome h1{margin:0 0 8px;font-size:26px}
+#welcome p{color:#5b6475;line-height:1.7}
+#welcome .row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:22px}
+#welcome .row button{height:52px;font-size:16px;padding:0 20px;border:1px solid var(--line)}
+#welcome .row button.primary{border-color:var(--acc)}
+#drop{position:fixed;inset:0;background:rgba(37,99,235,.12);border:4px dashed var(--acc);display:none;align-items:center;justify-content:center;font-size:28px;color:var(--acc);z-index:50;pointer-events:none}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;opacity:0;transition:.25s;z-index:60;pointer-events:none;max-width:90vw}
+#toast.show{opacity:.95}
+#busy{position:fixed;inset:0;background:rgba(255,255,255,.6);display:none;align-items:center;justify-content:center;z-index:55;font-size:18px}
+dialog{border:none;border-radius:16px;padding:0;max-width:620px;width:94vw;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+dialog .hd{padding:16px 20px;border-bottom:1px solid var(--line);font-weight:700;font-size:17px}
+dialog .bd{padding:16px 20px;max-height:70vh;overflow:auto;font-size:14px;line-height:1.7}
+dialog .ft{padding:12px 20px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px}
+dialog label{display:block;margin-top:10px;font-weight:600}
+dialog input[type=text]{width:100%;height:38px;border:1px solid var(--line);border-radius:8px;padding:0 10px;font-size:14px;font-family:monospace}
+dialog ol{padding-left:20px;margin:6px 0}
+dialog code{background:#f1f4f9;padding:1px 5px;border-radius:4px}
+.hint{color:#6b7280;font-size:13px}
+body.fs #bar{opacity:.92}
+.credit{margin-top:26px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:#6b7280;text-align:center}
+.credit b{color:#374151}
+</style>
+</head>
+<body class="pen">
+<div id="bar">
+  <div class="grp">
+    <button id="bHome" title="回到首頁／最近的筆記">🏠</button>
+    <button id="bOpen" title="開啟本機檔案">📂 開啟</button>
+    <button id="bDrive" title="從 Google 雲端硬碟開啟">🟢 雲端硬碟</button>
+    <button id="bScan" title="拍照掃描文件（可連續拍多頁）">📷 掃描</button>
+    <span id="title"></span>
+  </div>
+  <div class="grp">
+    <button data-tool="hand" title="移動 (Space / M)">✋</button>
+    <button data-tool="pen" class="on" title="筆 (P)">✏️</button>
+    <button data-tool="hl" title="螢光筆 (H)">🖍️</button>
+    <button data-tool="eraser" title="橡皮擦 (E)">🧽</button>
+    <button data-tool="laser" title="雷射筆 (L)">🔴</button>
+    <button id="bRuler" title="直尺 (R)：單指拖曳、雙指旋轉；筆沿著邊緣畫就是直線">📏</button>
+    <button id="bShape" title="形狀辨識：畫完停住半秒自動變成直線／圓／方形／三角形">🔷 停住成形</button>
+  </div>
+  <div class="grp" id="colors"></div>
+  <div class="grp" id="widths"></div>
+  <div class="grp">
+    <button id="bUndo" title="復原 (Ctrl+Z)">↶</button>
+    <button id="bRedo" title="重做 (Ctrl+Y)">↷</button>
+    <button id="bClear" title="清除本頁筆跡">🗑️</button>
+  </div>
+  <div class="grp">
+    <button id="bPrev" title="上一頁">◀</button>
+    <span id="pageInfo">– / –</span>
+    <button id="bNext" title="下一頁">▶</button>
+    <button id="bAdd" title="在目前頁後插入空白頁">＋空白頁</button>
+  </div>
+  <div class="grp">
+    <button id="bZoomOut" title="縮小">－</button>
+    <button id="bZoomFit" title="符合寬度">100%</button>
+    <button id="bZoomIn" title="放大">＋</button>
+  </div>
+  <div class="grp">
+    <button id="bStylus" title="切換手指的功能：自動（偵測到觸控筆後手指改為捲動）／捲動／書寫">👆 手指：自動</button>
+    <button id="bSync" title="筆記同步到 Google 雲端硬碟">☁️ 同步</button>
+    <button id="bFs" title="全螢幕上課">⛶</button>
+    <button id="bExport" class="primary" title="匯出含筆跡的 PDF">⬇ 匯出 PDF</button>
+    <button id="bSet" title="Google 雲端硬碟設定">⚙️</button>
+  </div>
+</div>
+
+<div id="tabs"></div>
+<div id="viewer">
+  <div id="welcome">
+    <h1>📝 課堂白板</h1>
+    <p>開啟 PDF 或圖片，直接在上面手寫、畫重點、用雷射筆講解。<br>檔案與筆跡會自動保存在這台裝置，下次從「最近的筆記」點一下就能接著寫。</p>
+    <div class="row">
+      <button class="primary" id="wDrive">🟢 從 Google 雲端硬碟開啟</button>
+      <button id="wOpen">📂 開啟本機 PDF／圖片</button>
+      <button id="wScan">📷 拍照掃描文件</button>
+      <button id="wBlank">⬜ 空白白板</button>
+      <button id="wSync">☁️ 同步雲端筆記</button>
+    </div>
+    <div id="recent"></div>
+    <div class="credit">🏫 <b>大墩國中 Hank老師製作</b></div>
+    <p class="hint" style="margin-top:22px">也可以直接把檔案拖曳到這個視窗。<br>多份文件：開啟時可一次選多個 PDF，上方分頁點一下即可切換（Ctrl+[ / ] 也可以）<br>📷 掃描：連續拍多頁文件，自動偵測並拉正文件範圍，完成後合成一份 PDF<br>📁 分頁左邊的資料夾按鈕可建立多個「分頁資料夾」（例如每個班級一個）<br>📏 直尺：單指拖曳、雙指旋轉，沿邊緣畫線 · 🔷 畫完停住半秒變成直線或形狀<br>iPad：Apple Pencil 書寫 · 單指捲動 · 雙指縮放 · 雙指點一下復原 · 三指點一下重做<br>快捷鍵：P 筆 · H 螢光筆 · E 橡皮擦 · L 雷射筆 · M 移動 · ←→ 換頁 · Ctrl+Z 復原</p>
+  </div>
+  <div id="pages"></div>
+</div>
+
+<input type="file" id="file" accept="application/pdf,image/*" multiple hidden>
+<div id="drop">放開以開啟檔案</div>
+<div id="toast"></div>
+<input type="file" id="scCam" accept="image/*" capture="environment" hidden>
+<input type="file" id="scPick" accept="image/*" multiple hidden>
+<div id="scan">
+  <div id="scTop">
+    <button id="scClose">✕ 取消</button>
+    <span class="sp"></span>
+    <button id="scAuto" title="偵測到文件且保持不動約 1 秒就自動拍下">🤖 自動快門</button>
+    <div id="scFilt"><button data-f="color">原色</button><button data-f="enhance">增強</button><button data-f="bw">黑白</button></div>
+    <button id="scCamBtn" title="用 iPad 相機拍（解析度較高，一次一張）">📸 相機</button>
+    <button id="scPickBtn" title="從相簿一次選多張照片">🖼️ 相簿</button>
+  </div>
+  <div id="scView">
+    <video id="scVideo" playsinline muted autoplay></video>
+    <canvas id="scOv"></canvas>
+    <div id="scFlash"></div>
+    <div id="scMsg"></div>
+    <div id="scNoCam"><div>
+      <p style="font-size:18px">📷 這裡無法開啟即時相機畫面</p>
+      <p style="color:#9ca3af;font-size:14px">（即時相機需在 https 網址下，並允許瀏覽器使用相機）<br>仍可用下面的按鈕一張一張拍，每張都會自動偵測文件範圍</p>
+      <button class="primary" id="scNc1">📸 拍一張</button><button id="scNc2">🖼️ 從相簿選多張</button>
+    </div></div>
+  </div>
+  <div id="scBot">
+    <div id="scStrip"></div>
+    <button id="scShut" title="拍照"></button>
+    <button id="scDone" class="primary">完成</button>
+  </div>
+  <div id="scEdit">
+    <div id="seTop"><span id="seNum"></span></div>
+    <div id="seView"><canvas id="seCv"></canvas></div>
+    <div id="seBar"><button id="seCancel">取消</button><button id="seAuto">🔍 自動偵測</button><button id="seFull">⬜ 整張</button><button id="seRot">↻ 旋轉</button><button id="seMove">⇠ 往前移</button><button id="seDel">🗑️ 刪除</button><button id="seOk" class="primary">✓ 完成</button></div>
+  </div>
+</div>
+<div id="ruler"><span id="rAng">0°</span></div>
+<div id="busy">處理中…</div>
+
+<dialog id="dlg">
+  <div class="hd">⚙️ Google 雲端硬碟連線設定</div>
+  <div class="bd">
+    <p>Google 規定每個網頁要有自己的「用戶端 ID」才能讀取雲端硬碟。設定一次即可（只存在這台裝置的瀏覽器）。</p>
+    <ol>
+      <li>到 <b>Google Cloud Console</b>（console.cloud.google.com）建立一個專案。</li>
+      <li>「API 和服務 → 程式庫」啟用 <b>Google Drive API</b> 與 <b>Google Picker API</b>。</li>
+      <li>「OAuth 同意畫面」：類型選「外部」（學校 Workspace 可選「內部」），把自己的帳號加入測試使用者。</li>
+      <li>「憑證 → 建立憑證 → OAuth 用戶端 ID」，類型「網頁應用程式」，在<b>已授權的 JavaScript 來源</b>填入這個網頁的網址來源：<br><code id="originTxt"></code></li>
+      <li>「憑證 → 建立憑證 → API 金鑰」。</li>
+      <li>專案編號可在「Cloud 總覽 → 資訊主頁」看到。</li>
+    </ol>
+    <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="cfgSync" style="width:20px;height:20px"> 自動把筆記同步到 Google 雲端硬碟（「課堂白板」資料夾）</label>
+    <label>OAuth 用戶端 ID</label>
+    <input type="text" id="cfgClient" placeholder="xxxxxxxx.apps.googleusercontent.com">
+    <label>API 金鑰</label>
+    <input type="text" id="cfgKey" placeholder="AIza...">
+    <label>專案編號（App ID，數字）</label>
+    <input type="text" id="cfgApp" placeholder="123456789012">
+    <p class="hint">⚠️ Google 登入不支援直接雙擊開啟的本機檔案（file://），此網頁須放在 http(s) 網址上（例如學校網站空間）才能連雲端硬碟。<br>權限只要求「你在選擇器中挑選的檔案」，不會讀取其他檔案。可開啟 PDF、圖片，以及 Google 簡報／文件（自動轉成 PDF）。</p>
+  </div>
+  <div class="ft">
+    <button id="cfgCancel">取消</button>
+    <button id="cfgSave" class="primary">儲存</button>
+  </div>
+</dialog>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+const $=s=>document.querySelector(s);
+const viewer=$('#viewer'),pagesEl=$('#pages');
+const DPR=()=>Math.min(window.devicePixelRatio||1,2.5);
+const COLORS=['#111827','#6b7280','#ffffff','#dc2626','#f97316','#eab308','#16a34a','#0d9488','#2563eb','#0ea5e9','#7c3aed','#db2777','#92400e','#1e3a8a'];
+const LASER_COLORS=['#ff2020','#22e05a','#2f7bff','#c040ff','#ff9500'];
+const HL_COLORS=['#fde047','#86efac','#f9a8d4','#93c5fd','#fdba74','#c4b5fd','#67e8f9','#d1d5db'];
+const WIDTHS=[1.5,3,6];
+const S={pages:[],zoom:1,tool:'pen',color:COLORS[0],hlColor:HL_COLORS[0],laserColor:LASER_COLORS[0],width:3,touchMode:'auto',penSeen:false,
+  key:null,pdf:null,images:[],undo:[],redo:[],cur:0,title:''};
+
+/* ---------- toolbar ---------- */
+function toast(t,ms=2600){const e=$('#toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),ms)}
+function busy(on,t){$('#busy').style.display=on?'flex':'none';if(t)$('#busy').textContent=t}
+function curColor(){return S.tool==='hl'?S.hlColor:S.tool==='laser'?S.laserColor:S.color}
+function setColor(c){if(S.tool==='hl')S.hlColor=c;else if(S.tool==='laser')S.laserColor=c;else{S.color=c;if(S.tool!=='pen')setTool('pen')}
+  try{localStorage.setItem('nb-colors',JSON.stringify({c:S.color,h:S.hlColor,l:S.laserColor}))}catch(e){}buildColors()}
+function buildColors(){
+  const g=$('#colors');g.innerHTML='';
+  const list=S.tool==='hl'?HL_COLORS:S.tool==='laser'?LASER_COLORS:COLORS;const cur=curColor();
+  list.forEach(c=>{const b=document.createElement('button');b.className='sw'+(c.toLowerCase()===cur.toLowerCase()?' on':'')+(S.tool==='laser'?' lz':'');
+    b.style.background=c;b.style.setProperty('--g',c);b.title=c;b.onclick=()=>setColor(c);g.appendChild(b)});
+  const w=document.createElement('label');w.className='cpk';w.title='自訂顏色';
+  const ci=document.createElement('input');ci.type='color';ci.value=/^#[0-9a-f]{6}$/i.test(cur)?cur:'#000000';
+  ci.oninput=()=>{if(S.tool==='hl')S.hlColor=ci.value;else if(S.tool==='laser')S.laserColor=ci.value;else S.color=ci.value};
+  ci.onchange=()=>setColor(ci.value);
+  w.append(ci,document.createTextNode('調色'));g.appendChild(w);
+}
+try{const k=JSON.parse(localStorage.getItem('nb-colors')||'null');if(k){S.color=k.c||S.color;S.hlColor=k.h||S.hlColor;S.laserColor=k.l||S.laserColor}}catch(e){}
+function buildWidths(){
+  const g=$('#widths');g.innerHTML='';
+  WIDTHS.forEach(w=>{const b=document.createElement('button');b.className='wd'+(w===S.width?' on':'');
+    b.innerHTML=`<i style="height:${Math.max(2,w*1.3)}px"></i>`;b.title='粗細';b.onclick=()=>{S.width=w;buildWidths()};g.appendChild(b)});
+}
+function setTool(t){S.tool=t;document.body.classList.remove('hand','pen','hl','eraser','laser');document.body.classList.add(t);
+  document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));buildColors()}
+document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
+
+/* ---------- file opening ---------- */
+$('#bOpen').onclick=$('#wOpen').onclick=()=>$('#file').click();
+$('#file').onchange=e=>{if(e.target.files.length)openFiles([...e.target.files]);e.target.value=''};
+$('#wBlank').onclick=()=>openBlank();
+['dragenter','dragover'].forEach(ev=>window.addEventListener(ev,e=>{e.preventDefault();$('#drop').style.display='flex'}));
+['dragleave','drop'].forEach(ev=>window.addEventListener(ev,e=>{e.preventDefault();if(ev==='dragleave'&&e.relatedTarget)return;$('#drop').style.display='none'}));
+window.addEventListener('drop',e=>{const f=[...e.dataTransfer.files];if(f.length)openFiles(f)});
+
+async function openFiles(files,key,keepFiles){
+  const isPdf=f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name);
+  const pdfs=files.filter(isPdf),pdf=pdfs[0];
+  const rest=pdfs.slice(1);
+  if(pdfs.length>1){
+    if(!key)key=pdf._key;toast(`已開啟 ${pdfs.length} 份 PDF，可在上方分頁切換`,3500)}
+  const imgs=files.filter(f=>f.type.startsWith('image/'));
+  if(!pdf&&!imgs.length){toast('只支援 PDF 或圖片檔');return}
+  busy(true,'開啟中…');
+  try{
+    resetDoc();
+    if(pdf){
+      const buf=await pdf.arrayBuffer();
+      S.pdfBytes=buf.slice(0);
+      S.pdf=await pdfjsLib.getDocument({data:buf,cMapUrl:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/cmaps/',cMapPacked:true,
+        standardFontDataUrl:'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/standard_fonts/'}).promise;
+      for(let i=1;i<=S.pdf.numPages;i++){const pg=await S.pdf.getPage(i);const v=pg.getViewport({scale:1});
+        S.pages.push({kind:'pdf',ref:i,w:v.width,h:v.height,strokes:[]})}
+      S.title=pdf.name;S.key=key||pdf._key||('local:'+pdf.name+':'+pdf.size);
+      if(imgs.length&&pdfs.length===1)toast('已開啟 PDF（同時選取的圖片未載入）');
+    }else{
+      for(const f of imgs){const img=await loadImg(f);S.images.push(img);
+        const w=800,h=Math.round(800*img.naturalHeight/img.naturalWidth);
+        S.pages.push({kind:'image',ref:S.images.length-1,w,h,strokes:[]})}
+      S.title=imgs.length>1?`${imgs[0].name} 等 ${imgs.length} 張`:imgs[0].name;
+      S.key=key||('local:'+imgs.map(f=>f.name+':'+f.size).join('|'));
+    }
+    S.srcFiles=pdf?[pdf]:imgs;
+    await restoreSaved();
+    showDoc();
+    await saveNow(true);
+    for(const f of rest){await importDoc(f,f._key||('local:'+f.name+':'+f.size))}renderTabs();
+  }catch(err){console.error(err);toast('檔案開啟失敗：檔案可能損毀或受密碼保護')}
+  busy(false);
+}
+function loadImg(f){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>res(img);img.onerror=rej;img.src=URL.createObjectURL(f)})}
+function openBlank(){resetDoc();S.pages.push({kind:'blank',w:595,h:842,strokes:[]});S.srcFiles=[];
+  const d=new Date();S.title=`空白白板 ${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+  S.key='blank:'+d.toISOString();showDoc();saveNow(true)}
+function resetDoc(){flushSave();S.pages=[];S.srcFiles=[];S.pdf=null;S.pdfBytes=null;S.images=[];S.undo=[];S.redo=[];S.cur=0;S.zoom=1;$('#bZoomFit').textContent='100%'}
+
+/* ---------- persistence：檔案＋筆跡存在這台裝置（IndexedDB） ---------- */
+const DB=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('classnote',1);
+  r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('docs',{keyPath:'key'});d.createObjectStore('files',{keyPath:'key'})};
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+  const tx=async(st,mode,fn)=>{const d=await open();return new Promise((res,rej)=>{const t=d.transaction(st,mode);const o=fn(t.objectStore(st));
+    t.oncomplete=()=>res(o&&o.result);t.onerror=()=>rej(t.error)})};
+  return{get:(st,k)=>tx(st,'readonly',o=>o.get(k)),put:(st,v)=>tx(st,'readwrite',o=>o.put(v)),del:(st,k)=>tx(st,'readwrite',o=>o.delete(k)),
+    all:st=>tx(st,'readonly',o=>o.getAll())}})();
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+let saveT,dirty=false;
+function save(){dirty=true;clearTimeout(saveT);saveT=setTimeout(()=>saveNow(false),500)}
+function flushSave(){if(dirty){clearTimeout(saveT);saveNow(false)}}
+async function saveNow(withFiles){
+  dirty=false;if(!S.key)return;const key=S.key;
+  const rec={key,title:S.title,t:Date.now(),n:S.pages.length,kind:S.pages[0]?.kind||'blank',pos:curPos(),
+    pages:S.pages.map(p=>({kind:p.kind,ref:p.ref,w:p.w,h:p.h,strokes:p.strokes}))};
+  try{const old=await DB.get('docs',key);if(old&&old.remote)rec.remote=old.remote}catch(_){}
+  try{
+    if(withFiles&&S.srcFiles&&S.srcFiles.length){const ex=await DB.get('files',key);
+      if(!ex)await DB.put('files',{key,files:await Promise.all(S.srcFiles.map(async f=>({name:f.name,type:f.type,buf:await f.arrayBuffer()})))})}
+    await DB.put('docs',rec);schedulePush(key);
+  }catch(e){console.error(e);
+    try{localStorage.setItem('nb:'+key,JSON.stringify({t:rec.t,pages:rec.pages}))}catch(_){toast('裝置儲存空間不足，請匯出 PDF 備份')}}
+}
+async function restoreSaved(){
+  let d=null;try{d=await DB.get('docs',S.key)}catch(e){}
+  if(!d){try{d=JSON.parse(localStorage.getItem('nb:'+S.key)||'null')}catch(e){}}
+  if(!d||!d.pages||!d.pages.length)return;S.restorePos=d.pos||null;
+  const srcN=S.pages.length,ok=d.pages.every(p=>p.kind==='blank'||(p.kind===S.pages[0].kind&&p.ref>=0&&p.ref<=srcN));
+  if(ok){S.pages=d.pages.map(p=>({...p,strokes:p.strokes||[]}));if(d.pages.some(p=>p.strokes&&p.strokes.length))toast('已載入上次的筆跡，可以接著寫')}
+}
+async function reopen(key){
+  busy(true,'開啟中…');
+  try{const d=await DB.get('docs',key);if(!d)throw 0;
+    if(key.startsWith('blank:')){resetDoc();S.key=key;S.title=d.title;S.srcFiles=[];S.restorePos=d.pos||null;S.pages=d.pages.map(p=>({...p,strokes:p.strokes||[]}));showDoc();busy(false);return}
+    let f=await DB.get('files',key);
+    if(!f&&d.remote&&d.remote.src&&d.remote.src.length){busy(true,'從雲端硬碟下載原始檔…');try{f=await fetchSrc(key,d.remote.src)}catch(err){console.error(err);busy(false);toast('請先按「☁️ 同步」連線 Google，才能下載這份檔案',4000);return}}
+    if(!f)throw 0;
+    busy(false);await openFiles(f.files.map(x=>new File([x.buf],x.name,{type:x.type})),key);S.title=d.title;$('#title').textContent=d.title;addTab(key,d.title);
+  }catch(e){busy(false);toast('找不到這份筆記的原始檔案，請重新開啟檔案（筆跡仍會自動接上）',4000)}
+}
+async function renderRecents(){
+  const box=$('#recent');let list=[];try{list=(await DB.all('docs'))||[]}catch(e){}
+  list.sort((a,b)=>b.t-a.t);
+  if(!list.length){box.innerHTML='';return}
+  const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const ic=k=>k==='pdf'?'📄':k==='image'?'🖼️':'⬜';
+  const fmt=t=>{const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`};
+  box.innerHTML='<h3>🕘 最近的筆記</h3>'+list.slice(0,30).map((d,i)=>`<div class="it" data-i="${i}"><span>${ic(d.kind)}</span><span class="nm">${esc(d.title)}</span><span class="mt">${d.n} 頁 · ${fmt(d.t)}${d.remote&&d.remote.id?' <span class="cl" title="已備份到雲端硬碟">☁️</span>':''}</span><button data-del="${i}" title="刪除這份筆記">✕</button></div>`).join('');
+  box.querySelectorAll('.it').forEach(el=>el.onclick=e=>{const del=e.target.closest('[data-del]');const d=list[+el.dataset.i];
+    if(del){e.stopPropagation();if(confirm(`刪除「${d.title}」的筆記？${d.remote&&d.remote.id?'\n（雲端硬碟上的備份也會移到垃圾桶）':''}`)){cloudDelete(d);DB.del('docs',d.key);DB.del('files',d.key);try{localStorage.removeItem('nb:'+d.key)}catch(_){}GR.list.forEach(g=>g.tabs=g.tabs.filter(t=>t.key!==d.key));TABS=curGroup().tabs;saveTabs();renderTabs();renderRecents()}return}
+    reopen(d.key)});
+}
+function goHome(){flushSave();resetDoc();S.key=null;if(io)io.disconnect();pagesEl.innerHTML='';$('#title').textContent='';document.title='課堂白板';
+  $('#pageInfo').textContent='– / –';$('#welcome').style.display='';viewer.scrollTop=0;renderRecents();renderTabs()}
+$('#bHome').onclick=goHome;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushSave()});
+window.addEventListener('pagehide',flushSave);
+
+/* ---------- 多文件分頁 ---------- */
+function curPos(){if(!S.pages.length||!pagesEl.scrollHeight)return null;return{z:S.zoom,y:viewer.scrollTop/pagesEl.scrollHeight,x:viewer.scrollLeft}}
+async function importDoc(f,key){ // 存進裝置但不顯示，加入分頁
+  try{if(!(await DB.get('docs',key))){
+      await DB.put('files',{key,files:[{name:f.name,type:f.type,buf:await f.arrayBuffer()}]});
+      await DB.put('docs',{key,title:f.name,t:Date.now(),n:0,kind:'pdf',pages:[]})}
+    addTab(key,f.name,false)}catch(e){console.error(e)}}
+let TABS=[];try{TABS=JSON.parse(localStorage.getItem('nb-tabs')||'[]')}catch(e){}
+let GR=null;try{GR=JSON.parse(localStorage.getItem('nb-groups')||'null')}catch(e){}
+if(!GR||!Array.isArray(GR.list)||!GR.list.length)GR={list:[{id:'g1',name:'我的分頁',tabs:TABS}],cur:'g1'};
+function curGroup(){return GR.list.find(g=>g.id===GR.cur)||GR.list[0]}
+GR.cur=curGroup().id;TABS=curGroup().tabs;
+function saveTabs(){curGroup().tabs=TABS;try{localStorage.setItem('nb-groups',JSON.stringify(GR));localStorage.setItem('nb-tabs',JSON.stringify(TABS))}catch(e){}}
+async function switchGroup(id,force){if(id===GR.cur&&!force){renderTabs();return}
+  flushSave();GR.cur=id;const g=curGroup();TABS=g.tabs;saveTabs();
+  const k=g.last&&TABS.some(t=>t.key===g.last)?g.last:(TABS[0]&&TABS[0].key);
+  if(k&&k!==S.key)await switchTo(k);else if(!k)goHome();else renderTabs()}
+function toggleFdMenu(){let m=$('#fdMenu');if(m){m.remove();return}
+  const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const cur=curGroup();m=document.createElement('div');m.id='fdMenu';
+  let h='<div class="mh">分頁資料夾（點一下切換）</div>'+GR.list.map(g=>`<div class="fr${g.id===cur.id?' on':''}" data-g="${g.id}"><span class="fn">📁 ${esc(g.name)}</span><span class="fc">${g.tabs.length}</span><button data-ren="${g.id}" title="重新命名">✎</button><button data-delg="${g.id}" title="刪除資料夾">🗑</button></div>`).join('')
+    +'<button class="fadd" id="fdNew">＋ 新增資料夾</button>';
+  if(S.key&&GR.list.length>1)h+=`<div class="mh">把目前的「${esc(S.title)}」移到…</div><div class="mv">`+GR.list.filter(g=>g.id!==cur.id).map(g=>`<button data-mv="${g.id}">📁 ${esc(g.name)}</button>`).join('')+'</div>';
+  m.innerHTML=h;document.body.appendChild(m);
+  const r=$('#fdBtn').getBoundingClientRect();m.style.left=Math.max(6,Math.min(r.left,innerWidth-m.offsetWidth-6))+'px';m.style.top=(r.bottom+4)+'px';
+  m.onclick=e=>{e.stopPropagation();const t=e.target.closest('[data-g],[data-ren],[data-delg],[data-mv],#fdNew');if(!t)return;
+    if(t.id==='fdNew'){const n=prompt('新資料夾名稱（例如：七年級數學、段考複習）',`資料夾 ${GR.list.length+1}`);
+      if(n&&n.trim()){const g={id:'g'+Date.now().toString(36),name:n.trim().slice(0,30),tabs:[]};GR.list.push(g);m.remove();switchGroup(g.id);toast(`已建立「${g.name}」，現在開啟的檔案會放進這個資料夾`,3200)}return}
+    if(t.dataset.ren){const g=GR.list.find(x=>x.id===t.dataset.ren);const n=prompt('資料夾名稱',g.name);if(n&&n.trim()){g.name=n.trim().slice(0,30);saveTabs();renderTabs();m.remove();toggleFdMenu()}return}
+    if(t.dataset.delg){const g=GR.list.find(x=>x.id===t.dataset.delg);if(GR.list.length<2){toast('至少要保留一個資料夾');return}
+      if(!confirm(`刪除資料夾「${g.name}」？\n裡面的分頁會關閉，但筆記本身仍保留在「最近的筆記」。`))return;
+      m.remove();if(g.id===GR.cur){GR.list=GR.list.filter(x=>x!==g);GR.cur=GR.list[0].id;switchGroup(GR.cur,true)}else{GR.list=GR.list.filter(x=>x!==g);saveTabs();renderTabs()}return}
+    if(t.dataset.mv){const g=GR.list.find(x=>x.id===t.dataset.mv),k=S.key,tt=TABS.find(x=>x.key===k)||{key:k,title:S.title};
+      TABS=TABS.filter(x=>x.key!==k);saveTabs();if(!g.tabs.some(x=>x.key===k))g.tabs.push(tt);g.last=k;m.remove();switchGroup(g.id);toast(`已移到「${g.name}」`);return}
+    m.remove();switchGroup(t.dataset.g)}}
+document.addEventListener('pointerdown',e=>{const m=$('#fdMenu');if(m&&!m.contains(e.target)&&!e.target.closest('#fdBtn'))m.remove()},true);
+function addTab(key,title,act){const t=TABS.find(x=>x.key===key);if(t)t.title=title;else TABS.push({key,title});saveTabs();renderTabs()}
+function renderTabs(){
+  const box=$('#tabs');document.body.classList.toggle('hasTabs',TABS.length>0||GR.list.length>1||!!S.key);
+  const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  box.innerHTML=`<button class="fd" id="fdBtn" title="分頁資料夾：切換／新增／移動">📁 <span>${esc(curGroup().name)}</span> ▾</button>`+TABS.map((t,i)=>`<div class="tb${t.key===S.key?' on':''}" data-i="${i}" title="${esc(t.title)}"><span class="tn">${esc(t.title.replace(/\.(pdf|png|jpe?g|webp|gif|heic)$/i,''))}</span><button class="x" data-x="${i}" title="關閉分頁（筆記仍保留）">✕</button></div>`).join('')
+    +'<button class="add" id="tabAdd" title="開啟其他文件">＋</button>';
+  box.querySelectorAll('.tb').forEach(el=>el.onclick=e=>{const i=+el.dataset.i;
+    if(e.target.closest('[data-x]')){e.stopPropagation();closeTab(i);return}
+    switchTo(TABS[i].key)});
+  $('#tabAdd').onclick=()=>goHome();$('#fdBtn').onclick=e=>{e.stopPropagation();toggleFdMenu()};
+  if(S.key&&TABS.some(t=>t.key===S.key)&&curGroup().last!==S.key){curGroup().last=S.key;saveTabs()}
+  const on=box.querySelector('.tb.on');if(on)on.scrollIntoView({inline:'nearest',block:'nearest'});
+}
+async function switchTo(key){if(key===S.key)return;flushSave();await new Promise(r=>setTimeout(r,30));
+  const d=await DB.get('docs',key).catch(()=>null);
+  if(!d){TABS=TABS.filter(t=>t.key!==key);saveTabs();renderTabs();toast('這份筆記已不在裝置中');return}
+  await reopen(key)}
+function closeTab(i){const t=TABS[i];TABS.splice(i,1);saveTabs();
+  if(t.key===S.key){const n=TABS[Math.min(i,TABS.length-1)];if(n)switchTo(n.key);else goHome()}else renderTabs()}
+
+/* ---------- layout & render ---------- */
+let io;
+function showDoc(){
+  $('#welcome').style.display='none';$('#title').textContent=S.title;document.title=S.title+' – 課堂白板';
+  const pos=S.restorePos;S.restorePos=null;
+  if(pos&&pos.z){S.zoom=Math.max(.4,Math.min(4,pos.z));$('#bZoomFit').textContent=Math.round(S.zoom*100)+'%'}
+  buildPages();viewer.scrollTop=pos?pos.y*pagesEl.scrollHeight:0;viewer.scrollLeft=pos?pos.x||0:0;updatePageInfo();
+  if(S.key)addTab(S.key,S.title);
+}
+function buildPages(){
+  if(io)io.disconnect();
+  pagesEl.innerHTML='';
+  io=new IntersectionObserver(ents=>ents.forEach(e=>{const p=e.target._p;if(e.isIntersecting)activate(p);else deactivate(p)}),{root:viewer,rootMargin:'1200px 0px'});
+  S.pages.forEach((p,i)=>{
+    const el=document.createElement('div');el.className='page';
+    const bg=document.createElement('canvas'),ink=document.createElement('canvas');ink.className='ink';
+    const num=document.createElement('div');num.className='num';num.textContent=i+1;
+    el.append(bg,ink,num);pagesEl.appendChild(el);
+    Object.assign(p,{el,bg,ink,active:false,rendered:false,cache:null,live:null,laser:[]});el._p=p;
+    attachInput(p);
+  });
+  layout();
+  S.pages.forEach(p=>io.observe(p.el));
+}
+function baseWidth(){return Math.min(viewer.clientWidth-28,1100)}
+function layout(){
+  const tw=baseWidth()*S.zoom;
+  S.pages.forEach(p=>{p.S=tw/(S.pages[0]?.w||p.w)*(p.w/p.w);p.S=tw/p.w;
+    p.el.style.width=Math.round(p.w*p.S)+'px';p.el.style.height=Math.round(p.h*p.S)+'px';
+    if(p.active){p.rendered=false;activate(p,true)}});
+}
+function sizeCanvas(c,p){const d=DPR();c.width=Math.round(p.w*p.S*d);c.height=Math.round(p.h*p.S*d)}
+async function activate(p,force){
+  if(p.active&&!force)return;p.active=true;
+  sizeCanvas(p.ink,p);rebuildCache(p);drawInk(p);
+  if(!p.rendered){p.rendered=true;await renderBg(p.bg,p,p.S*DPR())}
+}
+function deactivate(p){if(!p.active)return;p.active=false;p.rendered=false;p.bg.width=p.bg.height=1;p.ink.width=p.ink.height=1;p.cache=null}
+async function renderBg(c,p,scale){
+  c.width=Math.round(p.w*scale);c.height=Math.round(p.h*scale);
+  const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+  if(p.kind==='pdf'){
+    if(p.task){try{p.task.cancel()}catch(e){}}
+    const pg=await S.pdf.getPage(p.ref);
+    p.task=pg.render({canvasContext:ctx,viewport:pg.getViewport({scale})});
+    try{await p.task.promise}catch(e){}
+    p.task=null;
+  }else if(p.kind==='image'){ctx.drawImage(S.images[p.ref],0,0,c.width,c.height)}
+}
+
+/* ---------- strokes ---------- */
+function strokePath(ctx,s){
+  const pts=s.p;ctx.beginPath();
+  if(pts.length<4){ctx.arc(pts[0],pts[1],s.w/2,0,Math.PI*2);ctx.fillStyle=s.c;ctx.fill();return false}
+  if(s.sh){ctx.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)ctx.lineTo(pts[i],pts[i+1]);return true}
+  ctx.moveTo(pts[0],pts[1]);
+  for(let i=2;i<pts.length-2;i+=2){const mx=(pts[i]+pts[i+2])/2,my=(pts[i+1]+pts[i+3])/2;ctx.quadraticCurveTo(pts[i],pts[i+1],mx,my)}
+  ctx.lineTo(pts[pts.length-2],pts[pts.length-1]);return true;
+}
+function drawStroke(ctx,s){
+  ctx.save();ctx.lineCap=s.t==='hl'?'butt':'round';ctx.lineJoin='round';ctx.strokeStyle=s.c;ctx.lineWidth=s.w;
+  if(s.t==='hl')ctx.globalAlpha=.45;
+  if(strokePath(ctx,s))ctx.stroke();ctx.restore();
+}
+function rebuildCache(p){
+  if(!p.active)return;
+  if(!p.cache)p.cache=document.createElement('canvas');
+  p.cache.width=p.ink.width;p.cache.height=p.ink.height;
+  const ctx=p.cache.getContext('2d'),k=p.ink.width/p.w;ctx.setTransform(k,0,0,k,0,0);
+  p.strokes.filter(s=>s.t==='hl').forEach(s=>drawStroke(ctx,s));
+  p.strokes.filter(s=>s.t!=='hl').forEach(s=>drawStroke(ctx,s));
+}
+function drawInk(p){
+  if(!p.active)return;
+  const ctx=p.ink.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,p.ink.width,p.ink.height);
+  if(p.cache)ctx.drawImage(p.cache,0,0);
+  const k=p.ink.width/p.w;ctx.setTransform(k,0,0,k,0,0);
+  if(p.live)drawStroke(ctx,p.live);
+  if(p.laser.length){
+    const now=performance.now();ctx.lineCap='round';ctx.lineJoin='round';
+    for(const L of p.laser){const al=L.up?Math.max(0,1-(now-L.up)/LASER_FADE):1;if(al<=0||!L.pts.length)continue;
+      const pts=L.pts;ctx.save();ctx.globalAlpha=al;ctx.shadowColor=L.c;
+      // 外光暈
+      ctx.strokeStyle=L.c;ctx.lineWidth=7/p.S;ctx.shadowBlur=14;ctx.globalAlpha=al*.55;
+      ctx.beginPath();ctx.moveTo(pts[0],pts[1]);for(let i=2;i<pts.length;i+=2)ctx.lineTo(pts[i],pts[i+1]);ctx.stroke();
+      // 白色核心
+      ctx.globalAlpha=al;ctx.shadowBlur=6;ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=2.2/p.S;ctx.stroke();
+      const lx=pts[pts.length-2],ly=pts[pts.length-1];
+      ctx.fillStyle=L.c;ctx.shadowBlur=16;ctx.beginPath();ctx.arc(lx,ly,6/p.S,0,7);ctx.fill();
+      ctx.fillStyle='#fff';ctx.shadowBlur=0;ctx.beginPath();ctx.arc(lx,ly,2.4/p.S,0,7);ctx.fill();ctx.restore()}
+  }
+}
+const LASER_FADE=650;
+let laserLoop=false;
+function runLaser(){if(laserLoop)return;laserLoop=true;
+  const tick=()=>{const now=performance.now();let any=false;
+    S.pages.forEach(p=>{if(p.laser.length){p.laser=p.laser.filter(L=>!L.up||now-L.up<LASER_FADE);drawInk(p);if(p.laser.some(L=>L.up))any=true}});
+    if(any)requestAnimationFrame(tick);else laserLoop=false};requestAnimationFrame(tick)}
+function distSeg(px,py,x1,y1,x2,y2){const dx=x2-x1,dy=y2-y1,l=dx*dx+dy*dy;let t=l?((px-x1)*dx+(py-y1)*dy)/l:0;t=Math.max(0,Math.min(1,t));
+  const x=x1+t*dx-px,y=y1+t*dy-py;return Math.sqrt(x*x+y*y)}
+function hitStroke(s,x,y,r){const p=s.p;r+=s.w/2;if(p.length<4)return Math.hypot(p[0]-x,p[1]-y)<r;
+  for(let i=0;i<p.length-2;i+=2)if(distSeg(x,y,p[i],p[i+1],p[i+2],p[i+3])<r)return true;return false}
+
+/* ---------- input (pen / mouse / finger) ---------- */
+function fingerDraws(){return S.touchMode==='draw'||(S.touchMode==='auto'&&!S.penSeen)}
+function updateTouchBtn(){const m=S.touchMode,eff=fingerDraws()?'書寫':'捲動';
+  $('#bStylus').textContent=m==='auto'?`👆 手指：自動（${eff}）`:`👆 手指：${eff}`;$('#bStylus').classList.toggle('on',!fingerDraws())}
+function attachInput(p){
+  const c=p.ink;let pid=null,ptype=null,erased=null,laserL=null,rsnap=null,hold0=null,holdT=0;
+  const toPage=q=>{const r=c.getBoundingClientRect();return{x:r1((q.x-r.left)/p.S),y:r1((q.y-r.top)/p.S)}};
+  const armHold=()=>{clearTimeout(holdT);if(S.shape==='off')return;holdT=setTimeout(()=>{if(pid===null||!p.live||p.live.sh)return;
+    const r=recognize(p.live.p,'hold');if(r){p.live.p=r.p;p.live.sh=1;p.live.held=r.k;drawInk(p);try{navigator.vibrate&&navigator.vibrate(10)}catch(_){}}},550)};
+  const pos=e=>{const r=c.getBoundingClientRect();return{x:(e.clientX-r.left)/p.S,y:(e.clientY-r.top)/p.S}};
+  c.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='pen'&&!S.penSeen){S.penSeen=true;updateTouchBtn();
+      if(S.touchMode==='auto')toast('偵測到觸控筆：筆負責書寫，手指改為捲動／縮放（防手掌誤觸）',3500)}
+    if(S.tool==='hand'||e.button===1||spaceDown)return;          // 交給 viewer 平移
+    if(e.pointerType==='touch'){
+      if(!fingerDraws()||G.pts.size||G.touchDraw||G.pen>0)return; // 交給 viewer 手勢
+    }
+    if(pid!==null&&ptype==='touch'&&e.pointerType==='pen'){p.live=null;erased=null;if(laserL){p.laser.splice(p.laser.indexOf(laserL),1);laserL=null}pid=null;G.touchDraw=null;drawInk(p)} // 筆落下：丟棄手掌筆跡
+    if(e.button>0||pid!==null)return;
+    e.nb=true;e.preventDefault();pid=e.pointerId;ptype=e.pointerType;try{c.setPointerCapture(pid)}catch(_){}
+    if(ptype==='pen'){G.pen++;G.cancelForPen()}
+    if(ptype==='touch')G.touchDraw=()=>{const id=pid;p.live=null;erased=null;if(laserL){p.laser.splice(p.laser.indexOf(laserL),1);laserL=null}pid=null;G.touchDraw=null;drawInk(p);return id};
+    const {x,y}=pos(e);
+    if(S.tool==='pen'||S.tool==='hl'){
+      const w=S.tool==='hl'?S.width*5:S.width;
+      p.live={t:S.tool,c:S.tool==='hl'?S.hlColor:S.color,w,p:[r1(x),r1(y)]};
+      rsnap=rulerSnap(e.clientX,e.clientY);hold0=null;
+      if(rsnap){rsnap.off=w*p.S/2+1;const a=toPage(rulerPt(rsnap,rulerT(e.clientX,e.clientY)));p.live.p=[a.x,a.y,a.x,a.y];p.live.sh=1}
+      else{hold0={x:e.clientX,y:e.clientY};armHold()}
+      drawInk(p);
+    }else if(S.tool==='eraser'){erased=[];eraseAt(p,x,y,erased)}
+    else if(S.tool==='laser'){laserL={c:S.laserColor,pts:[r1(x),r1(y)],up:0};p.laser.push(laserL);drawInk(p)}
+  });
+  c.addEventListener('pointermove',e=>{
+    if(e.pointerId!==pid)return;
+    e.nb=true;
+    if(p.live&&rsnap){const b=toPage(rulerPt(rsnap,rulerT(e.clientX,e.clientY)));p.live.p[2]=b.x;p.live.p[3]=b.y;drawInk(p);return}
+    if(p.live&&p.live.held){if(p.live.held==='直線'&&p.live.p.length===4){const q=pos(e),a=p.live.p,v=snapAng(a[0],a[1],q.x,q.y);a[2]=r1(v[0]);a[3]=r1(v[1]);drawInk(p)}return}
+    if(p.live&&hold0&&Math.hypot(e.clientX-hold0.x,e.clientY-hold0.y)>4){hold0={x:e.clientX,y:e.clientY};armHold()}
+    const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
+    for(const ev of (evs.length?evs:[e])){const {x,y}=pos(ev);
+      if(p.live){const a=p.live.p,lx=a[a.length-2],ly=a[a.length-1];if(Math.hypot(x-lx,y-ly)*p.S>=1.2)a.push(r1(x),r1(y))}
+      else if(S.tool==='eraser'&&erased)eraseAt(p,x,y,erased);
+      else if(laserL)laserL.pts.push(r1(x),r1(y))}
+    if(p.live||laserL)drawInk(p);
+  });
+  const end=e=>{
+    if(e.pointerId!==pid)return;e.nb=true;pid=null;
+    if(ptype==='pen'){G.pen=Math.max(0,G.pen-1);G.penUpAt=performance.now()}
+    if(ptype==='touch')G.touchDraw=null;
+    clearTimeout(holdT);hold0=null;
+    if(p.live){const s=p.live;p.live=null;
+      if(!rsnap&&!s.held&&!s.sh&&S.shape==='auto'){const r=recognize(s.p,'auto');if(r){s.p=r.p;s.sh=1}}
+      delete s.held;
+      if(s.sh&&s.p.length===4&&Math.hypot(s.p[2]-s.p[0],s.p[3]-s.p[1])<0.5){s.p=[s.p[0],s.p[1]];delete s.sh}
+      p.strokes.push(s);pushUndo({type:'add',p,s});rebuildCache(p);drawInk(p);save()}
+    rsnap=null;
+    if(erased&&erased.length){pushUndo({type:'erase',p,list:erased});save()}erased=null;
+    if(laserL){laserL.up=performance.now();laserL=null;runLaser()}
+  };
+  c.addEventListener('pointerup',end);c.addEventListener('pointercancel',end);
+}
+
+/* ---------- viewer gestures：單指捲動（含慣性）、雙指縮放、雙指/三指點擊 ---------- */
+const G={pts:new Map(),all:new Map(),mode:null,pen:0,penUpAt:0,touchDraw:null,vel:{x:0,y:0},last:0,raf:0,tap:null,pz:null,scroll0:null,
+  cancelForPen(){ // 筆落下：放棄手掌造成的捲動
+    if(!G.pts.size)return;
+    if(G.tap&&performance.now()-G.tap.t<500&&G.scroll0){viewer.scrollLeft=G.scroll0.l;viewer.scrollTop=G.scroll0.t}
+    if(G.mode==='pinch'){pagesEl.style.transform='';pagesEl.style.willChange=''}
+    G.pts.clear();G.mode=null;G.tap=null;stopInertia()}};
+function stopInertia(){if(G.raf)cancelAnimationFrame(G.raf);G.raf=0}
+function startInertia(){let vx=G.vel.x,vy=G.vel.y,last=performance.now();if(Math.hypot(vx,vy)<0.15)return;
+  const step=now=>{const dt=Math.min(32,now-last);last=now;viewer.scrollLeft-=vx*dt;viewer.scrollTop-=vy*dt;
+    const k=Math.pow(0.9965,dt);vx*=k;vy*=k;G.raf=Math.hypot(vx,vy)>0.03?requestAnimationFrame(step):0};
+  G.raf=requestAnimationFrame(step)}
+function twoPts(){const a=[...G.pts.values()];return{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.max(1,Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y))}}
+function startPinch(){
+  if(!S.pages.length){G.mode='none';return}
+  G.mode='pinch';stopInertia();const m=twoPts(),r=viewer.getBoundingClientRect();
+  const cx=viewer.scrollLeft+m.x-r.left,cy=viewer.scrollTop+m.y-r.top;
+  G.pz={m0:m,z0:S.zoom,cx,cy,r,f:1,dx:0,dy:0};
+  pagesEl.style.transformOrigin=`${cx-pagesEl.offsetLeft}px ${cy-pagesEl.offsetTop}px`;pagesEl.style.willChange='transform';
+}
+function updatePinch(){const z=G.pz,m=twoPts();
+  z.f=Math.max(.4/z.z0,Math.min(4/z.z0,m.d/z.m0.d));z.dx=m.x-z.m0.x;z.dy=m.y-z.m0.y;
+  pagesEl.style.transform=`translate(${z.dx}px,${z.dy}px) scale(${z.f})`}
+function endPinch(){const z=G.pz;G.pz=null;pagesEl.style.transform='';pagesEl.style.willChange='';if(!z)return;
+  if(Math.abs(z.f-1)<0.03){viewer.scrollLeft-=z.dx;viewer.scrollTop-=z.dy;return}
+  let pg=S.pages[0];for(const q of S.pages)if(q.el.offsetTop<=z.cy)pg=q;
+  const fx=(z.cx-pg.el.offsetLeft)/pg.el.offsetWidth,fy=(z.cy-pg.el.offsetTop)/pg.el.offsetHeight;
+  S.zoom=z.z0*z.f;$('#bZoomFit').textContent=Math.round(S.zoom*100)+'%';layout();
+  viewer.scrollLeft=pg.el.offsetLeft+fx*pg.el.offsetWidth-(z.m0.x+z.dx-z.r.left);
+  viewer.scrollTop=pg.el.offsetTop+fy*pg.el.offsetHeight-(z.m0.y+z.dy-z.r.top);
+}
+viewer.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='touch')G.all.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(e.nb||e.target.closest('#welcome'))return;
+  const touch=e.pointerType==='touch',panTool=S.tool==='hand'||e.button===1||spaceDown;
+  if(!touch&&!panTool)return;
+  if(touch){
+    if(G.pen>0||performance.now()-G.penUpAt<150)return;          // 書寫中的手掌
+    if(e.width>70&&e.height>70)return;                             // 大面積接觸＝手掌
+    if(G.touchDraw){const id=G.touchDraw(),q=G.all.get(id);if(q)G.pts.set(id,{...q,sx:q.x,sy:q.y})} // 手指書寫中加第二指 → 改縮放
+  }
+  e.preventDefault();stopInertia();
+  G.pts.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});
+  try{viewer.setPointerCapture(e.pointerId)}catch(_){}
+  if(G.pts.size===1){G.mode='pan';G.last=performance.now();G.vel={x:0,y:0};G.scroll0={l:viewer.scrollLeft,t:viewer.scrollTop};
+    G.tap=touch?{t:performance.now(),moved:false,max:1}:null}
+  else if(G.pts.size===2&&G.mode!=='pinch')startPinch();
+  if(G.tap)G.tap.max=Math.max(G.tap.max,G.pts.size);
+});
+viewer.addEventListener('pointermove',e=>{
+  if(G.all.has(e.pointerId))G.all.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  const q=G.pts.get(e.pointerId);if(!q)return;e.preventDefault();
+  const nx=e.clientX,ny=e.clientY,dx=nx-q.x,dy=ny-q.y;
+  if(G.tap&&Math.hypot(nx-q.sx,ny-q.sy)>10)G.tap.moved=true;
+  q.x=nx;q.y=ny;
+  if(G.mode==='pan'&&G.pts.size===1){viewer.scrollLeft-=dx;viewer.scrollTop-=dy;
+    const now=performance.now(),dt=Math.max(1,now-G.last);G.last=now;
+    G.vel={x:G.vel.x*.25+dx/dt*.75,y:G.vel.y*.25+dy/dt*.75}}
+  else if(G.mode==='pinch'&&G.pts.size>=2)updatePinch();
+});
+const vEnd=e=>{
+  G.all.delete(e.pointerId);
+  if(!G.pts.has(e.pointerId))return;G.pts.delete(e.pointerId);
+  if(G.mode==='pinch'&&G.pts.size<2){endPinch();
+    if(G.pts.size===1){G.mode='pan';G.last=performance.now();G.vel={x:0,y:0};const r=[...G.pts.values()][0]}else G.mode=null}
+  else if(G.pts.size===0){if(G.mode==='pan'&&e.type==='pointerup'&&performance.now()-G.last<90)startInertia();G.mode=null}
+  if(G.pts.size===0&&G.tap){const t=G.tap;G.tap=null;
+    if(!t.moved&&performance.now()-t.t<350){if(t.max===2){undo();toast('↶ 復原',900)}else if(t.max>=3){redo();toast('↷ 重做',900)}}}
+};
+viewer.addEventListener('pointerup',vEnd);viewer.addEventListener('pointercancel',vEnd);
+// 擋掉 Safari 的整頁縮放與長按選單
+['gesturestart','gesturechange','gestureend'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
+viewer.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+viewer.addEventListener('contextmenu',e=>e.preventDefault());
+// 觸控板/滑鼠：Ctrl+滾輪縮放
+viewer.addEventListener('wheel',e=>{if(e.ctrlKey&&S.pages.length){e.preventDefault();setZoom(S.zoom*Math.exp(-e.deltaY*0.01))}},{passive:false});
+function r1(v){return Math.round(v*10)/10}
+function eraseAt(p,x,y,list){const r=10/p.S;let ch=false;
+  for(let i=p.strokes.length-1;i>=0;i--){const s=p.strokes[i];if(hitStroke(s,x,y,r)){list.push({s,i});p.strokes.splice(i,1);ch=true}}
+  if(ch){rebuildCache(p);drawInk(p)}}
+
+/* ---------- undo / redo ---------- */
+function pushUndo(a){S.undo.push(a);if(S.undo.length>300)S.undo.shift();S.redo=[]}
+function applyInverse(a,dir){const p=a.p;
+  if(a.type==='add'){if(dir<0)p.strokes.splice(p.strokes.lastIndexOf(a.s),1);else p.strokes.push(a.s)}
+  else if(a.type==='erase'){if(dir<0)[...a.list].reverse().forEach(o=>p.strokes.splice(o.i,0,o.s));else a.list.forEach(o=>p.strokes.splice(p.strokes.indexOf(o.s),1))}
+  else if(a.type==='clear'){p.strokes=dir<0?a.old.slice():[]}
+  rebuildCache(p);drawInk(p);save()}
+function undo(){const a=S.undo.pop();if(!a)return;applyInverse(a,-1);S.redo.push(a)}
+function redo(){const a=S.redo.pop();if(!a)return;applyInverse(a,1);S.undo.push(a)}
+$('#bUndo').onclick=undo;$('#bRedo').onclick=redo;
+$('#bClear').onclick=()=>{const p=S.pages[S.cur];if(!p||!p.strokes.length)return;if(!confirm(`清除第 ${S.cur+1} 頁的所有筆跡？（可用復原找回）`))return;
+  pushUndo({type:'clear',p,old:p.strokes.slice()});p.strokes=[];rebuildCache(p);drawInk(p);save()};
+
+/* ---------- navigation / zoom ---------- */
+function updatePageInfo(){
+  if(!S.pages.length){$('#pageInfo').textContent='– / –';return}
+  const mid=viewer.scrollTop+viewer.clientHeight*0.4;let cur=0;
+  S.pages.forEach((p,i)=>{if(p.el.offsetTop<=mid)cur=i});S.cur=cur;
+  $('#pageInfo').textContent=`${cur+1} / ${S.pages.length}`;
+}
+viewer.addEventListener('scroll',()=>requestAnimationFrame(updatePageInfo));
+function goPage(i){i=Math.max(0,Math.min(S.pages.length-1,i));const p=S.pages[i];if(p)viewer.scrollTo({top:p.el.offsetTop-12,behavior:'smooth'})}
+$('#bPrev').onclick=()=>goPage(S.cur-1);$('#bNext').onclick=()=>goPage(S.cur+1);
+$('#pageInfo').onclick=()=>{const n=parseInt(prompt('跳到第幾頁？',S.cur+1));if(n)goPage(n-1)};
+function setZoom(z){if(!S.pages.length)return;const ratio=(viewer.scrollTop+viewer.clientHeight/2)/pagesEl.scrollHeight;
+  S.zoom=Math.max(.4,Math.min(4,z));$('#bZoomFit').textContent=Math.round(S.zoom*100)+'%';layout();
+  viewer.scrollTop=ratio*pagesEl.scrollHeight-viewer.clientHeight/2}
+$('#bZoomIn').onclick=()=>setZoom(S.zoom*1.25);$('#bZoomOut').onclick=()=>setZoom(S.zoom/1.25);$('#bZoomFit').onclick=()=>setZoom(1);
+let rT;window.addEventListener('resize',()=>{clearTimeout(rT);rT=setTimeout(()=>S.pages.length&&layout(),200)});
+$('#bAdd').onclick=()=>{
+  if(!S.pages.length){openBlank();return}
+  const ref=S.pages[S.cur];S.pages.splice(S.cur+1,0,{kind:'blank',w:ref.w,h:ref.h,strokes:[]});
+  const c=S.cur+1;S.undo=[];S.redo=[];buildPages();save();setTimeout(()=>goPage(c),50);toast('已插入空白頁');
+};
+$('#bStylus').onclick=()=>{S.touchMode={auto:'scroll',scroll:'draw',draw:'auto'}[S.touchMode];updateTouchBtn();
+  toast({auto:'自動：偵測到觸控筆後，手指自動改為捲動',scroll:'手指只用來捲動／縮放，只有觸控筆能書寫',draw:'手指也能書寫（雙指仍可捲動縮放）'}[S.touchMode],3000)};
+$('#bFs').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.()};
+document.addEventListener('fullscreenchange',()=>document.body.classList.toggle('fs',!!document.fullscreenElement));
+
+/* ---------- keyboard ---------- */
+let spaceDown=false;
+window.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||SC.on)return;
+  const k=e.key.toLowerCase();
+  if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();return}
+  if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();redo();return}
+  if((e.ctrlKey||e.metaKey||e.altKey)&&(k==='['||k===']')&&TABS.length>1){e.preventDefault();const i=TABS.findIndex(t=>t.key===S.key);switchTo(TABS[(i+(k===']'?1:-1)+TABS.length)%TABS.length].key);return}
+  if(e.ctrlKey||e.metaKey)return;
+  if(k===' '){spaceDown=true;e.preventDefault()}
+  const m={p:'pen',h:'hl',e:'eraser',l:'laser',m:'hand'};if(m[k])setTool(m[k]);
+  if(k==='r')toggleRuler();
+  if(k==='arrowright'||k==='pagedown'){e.preventDefault();goPage(S.cur+1)}
+  if(k==='arrowleft'||k==='pageup'){e.preventDefault();goPage(S.cur-1)}
+});
+window.addEventListener('keyup',e=>{if(e.key===' ')spaceDown=false});
+
+/* ---------- export ---------- */
+$('#bExport').onclick=async()=>{
+  if(!S.pages.length){toast('請先開啟檔案');return}
+  busy(true,'匯出中…');
+  try{
+    const out=await PDFLib.PDFDocument.create();const sc=2;
+    for(let i=0;i<S.pages.length;i++){
+      busy(true,`匯出中… ${i+1}/${S.pages.length}`);
+      const p=S.pages[i];const c=document.createElement('canvas');await renderBg(c,p,sc);
+      const ink=document.createElement('canvas');ink.width=c.width;ink.height=c.height;const ictx=ink.getContext('2d');ictx.scale(sc,sc);
+      p.strokes.filter(s=>s.t==='hl').forEach(s=>drawStroke(ictx,s));p.strokes.filter(s=>s.t!=='hl').forEach(s=>drawStroke(ictx,s));
+      const ctx=c.getContext('2d');ctx.globalCompositeOperation='multiply';ctx.drawImage(ink,0,0);
+      const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));
+      const jpg=await out.embedJpg(await blob.arrayBuffer());
+      const pg=out.addPage([p.w,p.h]);pg.drawImage(jpg,{x:0,y:0,width:p.w,height:p.h});
+    }
+    const bytes=await out.save();const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));
+    a.download=S.title.replace(/\.[^.]+$/,'')+'_筆記.pdf';a.click();toast('已匯出含筆跡的 PDF');
+  }catch(err){console.error(err);toast('匯出失敗，請再試一次')}
+  busy(false);
+};
+
+/* ---------- Google Drive ---------- */
+const cfg=()=>JSON.parse(localStorage.getItem('nb-gcfg')||'{}');
+function openSettings(){const c=cfg();$('#cfgClient').value=c.clientId||'';$('#cfgKey').value=c.apiKey||'';$('#cfgApp').value=c.appId||'';
+  $('#originTxt').textContent=location.protocol==='file:'?'（目前是本機檔案，請先放到 http(s) 網址）':location.origin;$('#dlg').showModal()}
+$('#bSet').onclick=openSettings;$('#cfgCancel').onclick=()=>$('#dlg').close();
+$('#cfgSave').onclick=()=>{localStorage.setItem('nb-gcfg',JSON.stringify({clientId:$('#cfgClient').value.trim(),apiKey:$('#cfgKey').value.trim(),appId:$('#cfgApp').value.trim()}));
+  tokenClient=null;$('#dlg').close();toast('已儲存設定')};
+const loadScript=src=>new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`))return res();const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)});
+let tokenClient=null,accessToken=null,tokenExp=0,gLoaded=false;
+try{const t=JSON.parse(localStorage.getItem('nb-gtok')||'null');if(t&&t.exp>Date.now()){accessToken=t.tok;tokenExp=t.exp}}catch(e){}
+function driveReady(quiet){const c=cfg();
+  if(location.protocol==='file:'){if(!quiet){toast('Google 雲端硬碟需在 http(s) 網址下使用（例如 GitHub Pages）',5000);openSettings()}return false}
+  if(!c.clientId||!c.apiKey){if(!quiet){toast('第一次使用請先完成雲端硬碟設定');openSettings()}return false}return true}
+async function loadGoogle(){if(gLoaded)return;
+  await Promise.all([loadScript('https://apis.google.com/js/api.js'),loadScript('https://accounts.google.com/gsi/client')]);
+  await new Promise(r=>gapi.load('picker',r));gLoaded=true}
+function getToken(){
+  if(accessToken&&Date.now()<tokenExp)return Promise.resolve(accessToken);
+  if(!driveReady())return Promise.reject(new Error('nocfg'));
+  const go=()=>new Promise((res,rej)=>{const c=cfg();
+    tokenClient=google.accounts.oauth2.initTokenClient({client_id:c.clientId,scope:'https://www.googleapis.com/auth/drive.file',
+      callback:r=>{if(r.error){rej(r);return}accessToken=r.access_token;tokenExp=Date.now()+(r.expires_in-60)*1000;
+        try{localStorage.setItem('nb-gtok',JSON.stringify({tok:accessToken,exp:tokenExp}))}catch(_){}res(accessToken)},
+      error_callback:e=>rej(e)});
+    tokenClient.requestAccessToken({prompt:''})});
+  if(gLoaded)return go();   // 保持在點擊手勢內，避免 Safari 擋彈出視窗
+  busy(true,'連線 Google…');return loadGoogle().then(()=>{busy(false);return go()},e=>{busy(false);throw e})}
+async function openDrive(){
+  try{await getToken();showPicker()}
+  catch(e){busy(false);console.error(e);if(e&&e.message!=='nocfg')toast('Google 授權未完成，請再試一次')}
+}
+$('#bDrive').onclick=$('#wDrive').onclick=openDrive;
+const MIMES='application/pdf,image/png,image/jpeg,image/gif,image/webp,image/heic,application/vnd.google-apps.presentation,application/vnd.google-apps.document';
+function showPicker(){
+  const c=cfg();
+  const v1=new google.picker.DocsView(google.picker.ViewId.DOCS).setMimeTypes(MIMES).setIncludeFolders(true).setMode(google.picker.DocsViewMode.LIST);
+  const v2=new google.picker.DocsView(google.picker.ViewId.DOCS).setMimeTypes(MIMES).setEnableDrives(true).setIncludeFolders(true);
+  const b=new google.picker.PickerBuilder().addView(v1).addView(v2).enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
+    .enableFeature(google.picker.Feature.SUPPORT_DRIVES).setOAuthToken(accessToken).setDeveloperKey(c.apiKey).setLocale('zh-TW')
+    .setTitle('選擇 PDF、圖片或 Google 簡報').setCallback(pickerCb);
+  if(c.appId)b.setAppId(c.appId);b.build().setVisible(true);
+}
+async function pickerCb(d){
+  if(d.action!==google.picker.Action.PICKED)return;
+  busy(true,'從雲端硬碟下載中…');
+  try{
+    const files=[];
+    for(const doc of d.docs){
+      const g=doc.mimeType.startsWith('application/vnd.google-apps');
+      const url=g?`https://www.googleapis.com/drive/v3/files/${doc.id}/export?mimeType=application/pdf`
+               :`https://www.googleapis.com/drive/v3/files/${doc.id}?alt=media&supportsAllDrives=true`;
+      const r=await fetch(url,{headers:{Authorization:'Bearer '+accessToken}});
+      if(!r.ok)throw new Error(r.status);
+      const blob=await r.blob();
+      const nf=new File([blob],g?doc.name+'.pdf':doc.name,{type:g?'application/pdf':(doc.mimeType||blob.type)});nf._key='drive:'+doc.id;files.push(nf);
+    }
+    busy(false);
+    const np=files.filter(f=>f.type==='application/pdf').length;
+    await openFiles(files,np>=1?undefined:'drive:'+d.docs.map(x=>x.id).join(','));
+  }catch(e){busy(false);console.error(e);toast('下載失敗：可能沒有此檔案的存取權，或檔案太大')}
+}
+
+/* ---------- 同步到 Google 雲端硬碟 ---------- */
+const SYNC_FOLDER='課堂白板';
+let syncOn=localStorage.getItem('nb-sync')==='1',folderId=localStorage.getItem('nb-folder')||null,pushT=null,pushQ=new Set(),syncing=false;
+function setSync(st,msg){const b=$('#bSync');b.classList.remove('ok','err','busy');if(st)b.classList.add(st);
+  b.textContent=({ok:'☁️ 已同步',busy:'⏳ 同步中',err:'⚠️ 未同步'}[st])||'☁️ 同步';b.title=msg||'筆記同步到 Google 雲端硬碟'}
+const hashKey=k=>{let h=0x811c9dc5;for(let i=0;i<k.length;i++){h^=k.charCodeAt(i);h=Math.imul(h,0x01000193)}return(h>>>0).toString(16)+k.length.toString(16)};
+async function gapiFetch(url,opt={}){const tok=await getToken();
+  const r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+tok}});
+  if(r.status===401){accessToken=null;tokenExp=0;localStorage.removeItem('nb-gtok');throw new Error('auth')}
+  if(!r.ok)throw new Error('http '+r.status);return r}
+const DAPI='https://www.googleapis.com/drive/v3/files',UAPI='https://www.googleapis.com/upload/drive/v3/files';
+async function upload(meta,data,type,id){
+  const bd='nb'+Math.random().toString(36).slice(2);
+  const body=new Blob([`--${bd}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${bd}\r\nContent-Type: ${type}\r\n\r\n`,data,`\r\n--${bd}--`]);
+  const r=await gapiFetch(`${UAPI}${id?'/'+id:''}?uploadType=multipart&fields=id`,{method:id?'PATCH':'POST',headers:{'Content-Type':'multipart/related; boundary='+bd},body});
+  return(await r.json()).id}
+async function ensureFolder(){
+  if(folderId){try{const r=await gapiFetch(`${DAPI}/${folderId}?fields=id,trashed`);const j=await r.json();if(!j.trashed)return folderId}catch(e){if(e.message==='auth')throw e}}
+  const q=encodeURIComponent(`mimeType='application/vnd.google-apps.folder' and trashed=false and appProperties has {key='nbroot' and value='1'}`);
+  const j=await(await gapiFetch(`${DAPI}?q=${q}&fields=files(id)&spaces=drive`)).json();
+  if(j.files&&j.files.length)folderId=j.files[0].id;
+  else{const r=await gapiFetch(DAPI+'?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name:SYNC_FOLDER,mimeType:'application/vnd.google-apps.folder',appProperties:{nbroot:'1'}})});folderId=(await r.json()).id}
+  localStorage.setItem('nb-folder',folderId);return folderId}
+async function listRemote(){const fid=await ensureFolder();const out={};let pt='';
+  do{const q=encodeURIComponent(`'${fid}' in parents and trashed=false and appProperties has {key='nbtype' and value='note'}`);
+    const j=await(await gapiFetch(`${DAPI}?q=${q}&pageSize=1000&fields=nextPageToken,files(id,appProperties)${pt?'&pageToken='+pt:''}`)).json();
+    (j.files||[]).forEach(f=>{const a=f.appProperties||{};out[a.nbh]={id:f.id,t:+a.nbt||0}});pt=j.nextPageToken||''}while(pt);
+  return out}
+async function pushDoc(key,remoteMap){
+  const d=await DB.get('docs',key);if(!d)return;const fid=await ensureFolder();
+  const rm=d.remote||{};
+  if(!rm.id&&remoteMap&&remoteMap[hashKey(key)])rm.id=remoteMap[hashKey(key)].id;
+  if(d.kind!=='blank'&&!(rm.src&&rm.src.length)){const f=await DB.get('files',key);
+    if(f){rm.src=[];for(const x of f.files){const id=await upload({name:x.name,parents:[fid],appProperties:{nbtype:'src',nbh:hashKey(key)}},new Blob([x.buf],{type:x.type}),x.type||'application/octet-stream');
+        rm.src.push({id,name:x.name,type:x.type})}}}
+  const note={v:1,key,title:d.title,t:d.t,n:d.n,kind:d.kind,pos:d.pos||null,pages:d.pages,src:rm.src||[]};
+  const meta={name:d.title.replace(/[\\/]/g,'_')+'.筆記.json',appProperties:{nbtype:'note',nbh:hashKey(key),nbt:String(d.t)}};
+  if(!rm.id)meta.parents=[fid];
+  rm.id=await upload(meta,new Blob([JSON.stringify(note)],{type:'application/json'}),'application/json',rm.id);
+  const cur=await DB.get('docs',key);if(cur){cur.remote=rm;await DB.put('docs',cur)}}
+async function pullDoc(r){
+  const j=await(await gapiFetch(`${DAPI}/${r.id}?alt=media`)).json();if(!j||!j.key)return null;
+  await DB.put('docs',{key:j.key,title:j.title,t:j.t,n:j.n,kind:j.kind,pos:j.pos,pages:j.pages||[],remote:{id:r.id,src:j.src||[]}});return j.key}
+async function fetchSrc(key,src){const files=[];
+  for(const x of src){const r=await gapiFetch(`${DAPI}/${x.id}?alt=media`);files.push({name:x.name,type:x.type,buf:await r.arrayBuffer()})}
+  const rec={key,files};await DB.put('files',rec);return rec}
+async function cloudDelete(d){if(!d.remote||!d.remote.id||!accessToken)return;
+  for(const id of[d.remote.id,...(d.remote.src||[]).map(x=>x.id)]){try{await gapiFetch(`${DAPI}/${id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({trashed:true})})}catch(e){}}}
+function schedulePush(key){if(!syncOn)return;pushQ.add(key);clearTimeout(pushT);pushT=setTimeout(runPush,3000)}
+async function runPush(){if(syncing||!pushQ.size)return;
+  if(!(accessToken&&Date.now()<tokenExp)){setSync('err','Google 連線已過期，點一下重新連線並同步');return}
+  syncing=true;setSync('busy');const keys=[...pushQ];pushQ.clear();
+  try{for(const k of keys)await pushDoc(k);setSync('ok','已同步：'+new Date().toLocaleTimeString('zh-TW'))}
+  catch(e){console.error(e);keys.forEach(k=>pushQ.add(k));setSync('err',e.message==='auth'?'Google 連線已過期，點一下重新連線':'同步失敗，點一下重試')}
+  syncing=false}
+async function syncAll(manual){
+  if(syncing)return;syncing=true;setSync('busy');
+  try{
+    if(S.key){clearTimeout(saveT);await saveNow(false)}
+    const remote=await listRemote();const local=(await DB.all('docs'))||[];const seen=new Set();let up=0,down=0;const pulled=[];
+    for(const d of local){const h=hashKey(d.key);seen.add(h);const r=remote[h];
+      if(!r||d.t>r.t+500){await pushDoc(d.key,remote);up++}
+      else if(r.t>d.t+500){const k=await pullDoc(r);if(k){pulled.push(k);down++}}}
+    for(const h in remote)if(!seen.has(h)){const k=await pullDoc(remote[h]);if(k){pulled.push(k);down++}}
+    pushQ.clear();setSync('ok','已同步：'+new Date().toLocaleTimeString('zh-TW'));
+    if(manual)toast(`同步完成：上傳 ${up} 份、下載 ${down} 份`+(up+down?'':'（都是最新的）'),3000);
+    syncing=false;
+    if(S.key&&pulled.includes(S.key)){const k=S.key;S.key=null;await reopen(k)}
+    if(!S.key)renderRecents();
+  }catch(e){syncing=false;console.error(e);setSync('err',e.message==='auth'?'Google 連線已過期，點一下重新連線':'同步失敗，點一下重試');
+    if(manual&&e.message!=='nocfg')toast('同步失敗：請確認網路與 Google 授權',3500)}
+}
+async function syncClick(){
+  if(!driveReady())return;
+  if(!syncOn){if(!confirm('開啟雲端同步？\n筆記會備份到你的 Google 雲端硬碟「課堂白板」資料夾，換台 iPad／電腦登入同一個帳號也能接著寫。'))return;
+    syncOn=true;localStorage.setItem('nb-sync','1')}
+  try{await getToken()}catch(e){busy(false);if(e&&e.message!=='nocfg')toast('Google 授權未完成');setSync('err','尚未連線 Google');return}
+  syncAll(true)}
+$('#bSync').onclick=syncClick;$('#wSync').onclick=syncClick;
+// 設定視窗：同步開關
+{const o=openSettings;openSettings=function(){o();$('#cfgSync').checked=syncOn};
+ $('#bSet').onclick=openSettings;
+ const sv=$('#cfgSave').onclick;$('#cfgSave').onclick=()=>{const want=$('#cfgSync').checked;sv();
+   if(want!==syncOn){syncOn=want;localStorage.setItem('nb-sync',want?'1':'0');if(want)toast('已開啟同步，按「☁️ 同步」連線 Google');else setSync()}}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&syncOn&&pushQ.size){clearTimeout(pushT);runPush()}});
+if(syncOn){setSync(accessToken&&Date.now()<tokenExp?null:'err','點一下連線 Google 並同步');
+  if(driveReady(true)){loadGoogle().catch(()=>{});if(accessToken&&Date.now()<tokenExp)syncAll(false)}}
+else if(driveReady(true))loadGoogle().catch(()=>{});
+
+/* ---------- 直尺 ---------- */
+const RU={on:false,init:false,cx:0,cy:0,a:0,L:1000,H:84,pts:new Map(),base:null,tap:0,down:0,moved:false};
+function ruV(){return{ux:Math.cos(RU.a),uy:Math.sin(RU.a),nx:-Math.sin(RU.a),ny:Math.cos(RU.a)}}
+function rulerT(x,y){const v=ruV();return Math.max(-RU.L/2,Math.min(RU.L/2,(x-RU.cx)*v.ux+(y-RU.cy)*v.uy))}
+function rulerSnap(x,y){if(!RU.on)return null;const v=ruV(),dx=x-RU.cx,dy=y-RU.cy,t=dx*v.ux+dy*v.uy,d=dx*v.nx+dy*v.ny,h=RU.H/2,ad=Math.abs(d);
+  if(Math.abs(t)>RU.L/2+10||ad<h-18||ad>h+30)return null;return{side:d<0?-1:1}}
+function rulerPt(sn,t){const v=ruV(),k=sn.side*(RU.H/2+sn.off);return{x:RU.cx+v.ux*t+v.nx*k,y:RU.cy+v.uy*t+v.ny*k}}
+function rulerIn(x,y){const v=ruV(),dx=x-RU.cx,dy=y-RU.cy;return Math.abs(dx*v.ux+dy*v.uy)<=RU.L/2&&Math.abs(dx*v.nx+dy*v.ny)<=RU.H/2}
+function drawRuler(){const el=$('#ruler');el.style.width=RU.L+'px';el.style.height=RU.H+'px';el.style.margin=`${-RU.H/2}px 0 0 ${-RU.L/2}px`;
+  el.style.transform=`translate(${RU.cx}px,${RU.cy}px) rotate(${RU.a}rad)`;
+  const d=((Math.round(RU.a*180/Math.PI)%180)+180)%180;$('#rAng').textContent=d+'°'}
+function toggleRuler(){RU.on=!RU.on;if(RU.on&&!RU.init){RU.init=true;RU.cx=innerWidth/2;RU.cy=innerHeight*0.55;RU.a=0}
+  document.body.classList.toggle('ruler',RU.on);$('#bRuler').classList.toggle('on',RU.on);if(RU.on){drawRuler();toast('📏 單指拖曳、雙指旋轉、點兩下回到水平；用筆沿著邊緣畫直線',3500)}}
+$('#bRuler').onclick=toggleRuler;
+function ruBase(){RU.base={cx:RU.cx,cy:RU.cy,a:RU.a,pts:[...RU.pts.values()].map(o=>({...o}))}}
+function ruUpdate(){const b=RU.base,cur=[...RU.pts.values()];if(!b||!cur.length||cur.length!==b.pts.length)return;
+  if(cur.length===1){RU.cx=b.cx+cur[0].x-b.pts[0].x;RU.cy=b.cy+cur[0].y-b.pts[0].y}
+  else{const m0={x:(b.pts[0].x+b.pts[1].x)/2,y:(b.pts[0].y+b.pts[1].y)/2},m1={x:(cur[0].x+cur[1].x)/2,y:(cur[0].y+cur[1].y)/2};
+    const a0=Math.atan2(b.pts[1].y-b.pts[0].y,b.pts[1].x-b.pts[0].x),a1=Math.atan2(cur[1].y-cur[0].y,cur[1].x-cur[0].x);
+    let a=b.a+(a1-a0);const deg=a*180/Math.PI,sn=Math.round(deg/15)*15;if(Math.abs(deg-sn)<2.5)a=sn*Math.PI/180;
+    const da=a-b.a,rx=b.cx-m0.x,ry=b.cy-m0.y;RU.cx=m1.x+rx*Math.cos(da)-ry*Math.sin(da);RU.cy=m1.y+rx*Math.sin(da)+ry*Math.cos(da);RU.a=a}
+  drawRuler()}
+window.addEventListener('pointerdown',e=>{if(!RU.on||e.pointerType==='pen')return;
+  if(e.target.closest&&e.target.closest('#bar,#tabs,dialog,#fdMenu,#scan'))return;
+  if(!RU.pts.size&&!rulerIn(e.clientX,e.clientY))return;if(RU.pts.size>=2)return;
+  e.stopPropagation();e.preventDefault();if(!RU.pts.size){RU.down=performance.now();RU.moved=false}
+  RU.pts.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});ruBase()},true);
+window.addEventListener('pointermove',e=>{const q=RU.pts.get(e.pointerId);if(!q)return;e.stopPropagation();e.preventDefault();
+  q.x=e.clientX;q.y=e.clientY;if(Math.hypot(q.x-q.sx,q.y-q.sy)>8)RU.moved=true;ruUpdate()},true);
+const ruEnd=e=>{if(!RU.pts.has(e.pointerId))return;e.stopPropagation();RU.pts.delete(e.pointerId);ruBase();
+  if(!RU.pts.size&&!RU.moved&&performance.now()-RU.down<300){const now=performance.now();
+    if(now-RU.tap<380){RU.a=0;drawRuler();RU.tap=0}else RU.tap=now}};
+window.addEventListener('pointerup',ruEnd,true);window.addEventListener('pointercancel',ruEnd,true);
+window.addEventListener('wheel',e=>{if(!RU.on||!rulerIn(e.clientX,e.clientY))return;e.preventDefault();e.stopPropagation();
+  RU.a+=(e.deltaY>0?1:-1)*(e.shiftKey?15:2)*Math.PI/180;drawRuler()},{passive:false,capture:true});
+window.addEventListener('resize',()=>{if(RU.on){RU.cx=Math.min(Math.max(RU.cx,0),innerWidth);RU.cy=Math.min(Math.max(RU.cy,0),innerHeight);drawRuler()}});
+
+/* ---------- 形狀辨識 ---------- */
+S.shape=localStorage.getItem('nb-shape')||'hold';
+const SHAPE_LBL={hold:'🔷 停住成形',auto:'🔷 自動成形',off:'🔷 形狀：關'};
+function updShapeBtn(){const b=$('#bShape');b.textContent=SHAPE_LBL[S.shape];b.classList.toggle('on',S.shape!=='off')}
+$('#bShape').onclick=()=>{S.shape={hold:'auto',auto:'off',off:'hold'}[S.shape];localStorage.setItem('nb-shape',S.shape);updShapeBtn();
+  toast({hold:'畫完後筆停住半秒 → 變成直線／形狀',auto:'放開筆就自動把大的線條變成直線／形狀（小字不受影響）',off:'已關閉形狀辨識'}[S.shape],3200)};
+updShapeBtn();
+function snapAng(x0,y0,x1,y1){const L=Math.hypot(x1-x0,y1-y0),a=Math.atan2(y1-y0,x1-x0),st=Math.PI/4,sn=Math.round(a/st)*st;
+  return Math.abs(a-sn)<5*Math.PI/180?[x0+L*Math.cos(sn),y0+L*Math.sin(sn)]:[x1,y1]}
+function rdp(P,eps){if(P.length<3)return P.slice();const a=P[0],b=P[P.length-1];let dm=0,ix=0;
+  for(let i=1;i<P.length-1;i++){const d=distSeg(P[i][0],P[i][1],a[0],a[1],b[0],b[1]);if(d>dm){dm=d;ix=i}}
+  if(dm>eps){const l=rdp(P.slice(0,ix+1),eps),r=rdp(P.slice(ix),eps);return l.slice(0,-1).concat(r)}return[a,b]}
+function cornerAng(a,b,c){const v1=[a[0]-b[0],a[1]-b[1]],v2=[c[0]-b[0],c[1]-b[1]];
+  return Math.acos(Math.max(-1,Math.min(1,(v1[0]*v2[0]+v1[1]*v2[1])/(Math.hypot(...v1)*Math.hypot(...v2)||1))))*180/Math.PI}
+function recognize(flat,mode){
+  const P=[];for(let i=0;i+1<flat.length;i+=2)P.push([flat[i],flat[i+1]]);if(P.length<5)return null;
+  let len=0,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  P.forEach((q,i)=>{if(i)len+=Math.hypot(q[0]-P[i-1][0],q[1]-P[i-1][1]);x0=Math.min(x0,q[0]);y0=Math.min(y0,q[1]);x1=Math.max(x1,q[0]);y1=Math.max(y1,q[1])});
+  const bw=x1-x0,bh=y1-y0,diag=Math.hypot(bw,bh);if(diag<(mode==='auto'?50:12))return null;
+  const A=P[0],B=P[P.length-1],chord=Math.hypot(B[0]-A[0],B[1]-A[1]);
+  // 直線
+  let dm=0;P.forEach(q=>{dm=Math.max(dm,distSeg(q[0],q[1],A[0],A[1],B[0],B[1]))});
+  if(chord>diag*0.9&&dm<Math.max(2.5,chord*0.06)){const e=snapAng(A[0],A[1],B[0],B[1]);return{k:'直線',p:[A[0],A[1],r1(e[0]),r1(e[1])]}}
+  const closed=chord<Math.max(10,diag*0.22);
+  const fitErr=(V,cl)=>{let s=0;P.forEach(q=>{let m=1e9;for(let i=0;i<V.length-1;i++)m=Math.min(m,distSeg(q[0],q[1],V[i][0],V[i][1],V[i+1][0],V[i+1][1]));s+=m});return s/P.length/(diag/2.83)};
+  if(closed){
+    const cx=(x0+x1)/2,cy=(y0+y1)/2,rx=Math.max(bw/2,1),ry=Math.max(bh/2,1);
+    let e1=0;P.forEach(q=>{e1+=Math.abs(Math.hypot((q[0]-cx)/rx,(q[1]-cy)/ry)-1)});e1/=P.length;
+    // 多邊形
+    let V=rdp(P.concat([P[0]]),diag*0.06);V.pop();
+    for(let ch=true;ch&&V.length>3;){ch=false;for(let i=0;i<V.length;i++){const a=V[(i-1+V.length)%V.length],b=V[i],c=V[(i+1)%V.length];
+      if(cornerAng(a,b,c)>150||Math.hypot(b[0]-a[0],b[1]-a[1])<diag*0.08){V.splice(i,1);ch=true;break}}}
+    const n=V.length,poly=V.concat([V[0]]),e2=n>=3&&n<=6?fitErr(poly):9;
+    if(e1<0.13&&(e1<=e2*1.15||n>6||n<3)&&Math.min(rx,ry)>Math.max(rx,ry)*0.25){
+      const circ=Math.abs(rx-ry)/Math.max(rx,ry)<0.18,r=(rx+ry)/2,out=[];
+      for(let i=0;i<=72;i++){const t=i/72*Math.PI*2;out.push(r1(cx+(circ?r:rx)*Math.cos(t)),r1(cy+(circ?r:ry)*Math.sin(t)))}
+      return{k:circ?'圓形':'橢圓',p:out}}
+    if(n>=3&&n<=6&&e2<0.12){
+      if(n===4&&[0,1,2,3].every(i=>Math.abs(cornerAng(V[(i+3)%4],V[i],V[(i+1)%4])-90)<14)){
+        let th=Math.atan2(V[1][1]-V[0][1],V[1][0]-V[0][0]);const sn=Math.round(th/(Math.PI/2))*(Math.PI/2);if(Math.abs(th-sn)<7*Math.PI/180)th=sn;
+        const co=Math.cos(th),si=Math.sin(th),R=V.map(q=>[q[0]*co+q[1]*si,-q[0]*si+q[1]*co]);
+        const a0=Math.min(...R.map(q=>q[0])),a1=Math.max(...R.map(q=>q[0])),b0=Math.min(...R.map(q=>q[1])),b1=Math.max(...R.map(q=>q[1]));
+        const C=[[a0,b0],[a1,b0],[a1,b1],[a0,b1],[a0,b0]].map(q=>[q[0]*co-q[1]*si,q[0]*si+q[1]*co]);
+        return{k:'矩形',p:C.flatMap(q=>[r1(q[0]),r1(q[1])])}}
+      return{k:n===3?'三角形':'多邊形',p:poly.flatMap(q=>[r1(q[0]),r1(q[1])])}}
+    return null}
+  if(mode==='hold'){let V=rdp(P,diag*0.06);
+    for(let ch=true;ch&&V.length>2;){ch=false;for(let i=1;i<V.length-1;i++)if(cornerAng(V[i-1],V[i],V[i+1])>155){V.splice(i,1);ch=true;break}}
+    if(V.length>=3&&V.length<=5&&fitErr(V)<0.06)return{k:'折線',p:V.flatMap(q=>[r1(q[0]),r1(q[1])])}}
+  return null}
+
+/* ---------- 📷 拍照掃描文件 ---------- */
+const SC={on:false,stream:null,pages:[],filter:localStorage.getItem('nb-scf')||'enhance',auto:localStorage.getItem('nb-sca')!=='0',
+  live:null,stable:0,armed:true,lostAt:0,lastDet:0,lastCap:0,raf:0,busy:false,edit:-1,drag:-1,sig:null,capSig:null,capQ:null};
+const scSmall=document.createElement('canvas');
+const scFullQ=()=>[[.03,.03],[.97,.03],[.97,.97],[.03,.97]];
+function scOrder(q){const cx=q.reduce((s,p)=>s+p[0],0)/4,cy=q.reduce((s,p)=>s+p[1],0)/4;
+  q=q.slice().sort((a,b)=>Math.atan2(a[1]-cy,a[0]-cx)-Math.atan2(b[1]-cy,b[0]-cx));
+  let k=0;q.forEach((p,i)=>{if(p[0]+p[1]<q[k][0]+q[k][1])k=i});return q.slice(k).concat(q.slice(0,k))}
+function boxBlur(a,t,w,h,r){const n=2*r+1;
+  for(let y=0;y<h;y++){const o=y*w;let s=0;for(let x=-r;x<=r;x++)s+=a[o+Math.min(w-1,Math.max(0,x))];
+    for(let x=0;x<w;x++){t[o+x]=s/n;s+=a[o+Math.min(w-1,x+r+1)]-a[o+Math.max(0,x-r)]}}
+  for(let x=0;x<w;x++){let s=0;for(let y=-r;y<=r;y++)s+=t[Math.min(h-1,Math.max(0,y))*w+x];
+    for(let y=0;y<h;y++){a[y*w+x]=s/n;s+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x]}}}
+function polyArea(q){let a=0;for(let i=0;i<q.length;i++){const p=q[i],n=q[(i+1)%q.length];a+=p[0]*n[1]-n[0]*p[1]}return Math.abs(a)/2}
+function hull(P){P=P.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);const lo=[],up=[];
+  for(const p of P){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
+  for(let i=P.length-1;i>=0;i--){const p=P[i];while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
+  lo.pop();up.pop();return lo.concat(up)}
+function maxQuad(H){const n=H.length,f=[p=>-(p[0]+p[1]),p=>p[0]-p[1],p=>p[0]+p[1],p=>p[1]-p[0]];
+  let id=f.map(fn=>{let b=0;for(let i=1;i<n;i++)if(fn(H[i])>fn(H[b]))b=i;return b});
+  if(new Set(id).size<4)id=[0,n>>2,n>>1,(3*n)>>2];id.sort((a,b)=>a-b);
+  const ar=ix=>polyArea(ix.map(i=>H[i]));
+  for(let it=0,ch=true;ch&&it<12;it++){ch=false;
+    for(let k=0;k<4;k++){const pv=id[(k+3)%4],nx=id[(k+1)%4];let best=ar(id),bj=id[k];
+      for(let j=(pv+1)%n;j!==nx;j=(j+1)%n){const t=id.slice();t[k]=j;const a=ar(t);if(a>best+1e-9){best=a;bj=j}}
+      if(bj!==id[k]){id[k]=bj;ch=true}}}
+  return id.map(i=>H[i])}
+function detectDoc(img,w,h){
+  const N=w*h,d=img.data,g=new Float32Array(N),t=new Float32Array(N);
+  for(let i=0,j=0;i<N;i++,j+=4)g[i]=d[j]*.299+d[j+1]*.587+d[j+2]*.114;
+  const R=Math.max(1,Math.round(Math.min(w,h)/110));boxBlur(g,t,w,h,R);boxBlur(g,t,w,h,R);
+  const hist=new Float64Array(256);for(let i=0;i<N;i++)hist[Math.min(255,g[i]|0)]++;
+  let sum=0;for(let i=0;i<256;i++)sum+=i*hist[i];let sB=0,wB=0,bv=0,ot=128;
+  for(let i=0;i<256;i++){wB+=hist[i];if(!wB)continue;const wF=N-wB;if(!wF)break;sB+=i*hist[i];const mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>bv){bv=v;ot=i}}
+  const lab=new Int32Array(N),st=new Int32Array(N);let bestQ=null,bestS=0;
+  for(const th of[ot,ot+18,ot-18,ot+36]){
+    lab.fill(0);let L=0,bl=0,ba=0;
+    for(let s0=0;s0<N;s0++){if(lab[s0]||g[s0]<=th)continue;L++;let sp=0,a=0;st[sp++]=s0;lab[s0]=L;
+      while(sp){const p=st[--sp];a++;const x=p%w;
+        if(x>0&&!lab[p-1]&&g[p-1]>th){lab[p-1]=L;st[sp++]=p-1}
+        if(x<w-1&&!lab[p+1]&&g[p+1]>th){lab[p+1]=L;st[sp++]=p+1}
+        if(p>=w&&!lab[p-w]&&g[p-w]>th){lab[p-w]=L;st[sp++]=p-w}
+        if(p<N-w&&!lab[p+w]&&g[p+w]>th){lab[p+w]=L;st[sp++]=p+w}}
+      if(a>ba){ba=a;bl=L}}
+    if(ba<N*0.08||ba>N*0.99)continue;
+    const pts=[];let span=0;
+    for(let y=0;y<h;y++){let mn=-1,mx=-1;const o=y*w;for(let x=0;x<w;x++)if(lab[o+x]===bl){if(mn<0)mn=x;mx=x}
+      if(mn>=0){pts.push([mn,y],[mx+1,y],[mn,y+1],[mx+1,y+1]);span+=mx-mn+1}}
+    const H=hull(pts);if(H.length<4)continue;const q=maxQuad(H),qa=polyArea(q);if(qa<N*0.08)continue;
+    const fill=span/qa;if(fill<0.88||fill>1.12)continue;
+    const sc=qa*Math.pow(Math.min(fill,2-fill),4);if(sc>bestS){bestS=sc;bestQ=q}}
+  return bestQ?scOrder(bestQ).map(p=>[p[0]/w,p[1]/h]):null}
+function homog(src,dst){const A=[],b=[];
+  for(let i=0;i<4;i++){const[x,y]=src[i],[u,v]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v)}
+  for(let c=0;c<8;c++){let m=c;for(let r=c+1;r<8;r++)if(Math.abs(A[r][c])>Math.abs(A[m][c]))m=r;[A[c],A[m]]=[A[m],A[c]];[b[c],b[m]]=[b[m],b[c]];
+    for(let r=0;r<8;r++)if(r!==c){const f=A[r][c]/A[c][c];for(let k=c;k<8;k++)A[r][k]-=f*A[c][k];b[r]-=f*b[c]}}
+  return b.map((v,i)=>v/A[i][i])}
+function warp(sd,sw,sh,q,maxSide){const ds=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  let W=Math.max(ds(q[0],q[1]),ds(q[3],q[2])),H=Math.max(ds(q[0],q[3]),ds(q[1],q[2]));
+  const k=Math.min(1,maxSide/Math.max(W,H));W=Math.max(2,Math.round(W*k));H=Math.max(2,Math.round(H*k));
+  const m=homog([[0,0],[W,0],[W,H],[0,H]],q),out=new ImageData(W,H),o=out.data,S4=sw*4;
+  for(let y=0;y<H;y++){const yy=y+.5;for(let x=0;x<W;x++){const xx=x+.5,z=m[6]*xx+m[7]*yy+1;
+    let u=(m[0]*xx+m[1]*yy+m[2])/z-.5,v=(m[3]*xx+m[4]*yy+m[5])/z-.5;
+    if(u<0)u=0;else if(u>sw-1.001)u=sw-1.001;if(v<0)v=0;else if(v>sh-1.001)v=sh-1.001;
+    const x0=u|0,y0=v|0,fx=u-x0,fy=v-y0,i0=(y0*sw+x0)*4,i1=i0+S4,j=(y*W+x)*4;
+    for(let c=0;c<3;c++){const a=sd[i0+c]+(sd[i0+4+c]-sd[i0+c])*fx,b=sd[i1+c]+(sd[i1+4+c]-sd[i1+c])*fx;o[j+c]=a+(b-a)*fy}o[j+3]=255}}
+  return out}
+function mkCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+function scFilter(cv,mode){if(mode==='color')return;const W=cv.width,H=cv.height,ctx=cv.getContext('2d');
+  const sw=Math.max(4,Math.round(W/28)),sh=Math.max(4,Math.round(H/28)),sm=mkCanvas(sw,sh),sx=sm.getContext('2d');
+  sx.imageSmoothingQuality='high';sx.drawImage(cv,0,0,sw,sh);let a=sx.getImageData(0,0,sw,sh);
+  for(let it=0;it<2;it++){const s=a.data,n=new Uint8ClampedArray(s);
+    for(let y=0;y<sh;y++)for(let x=0;x<sw;x++){const j=(y*sw+x)*4;for(let c=0;c<3;c++){let m=0;
+      for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=sh)continue;for(let dx=-1;dx<=1;dx++){const xx=x+dx;if(xx<0||xx>=sw)continue;const v=s[(yy*sw+xx)*4+c];if(v>m)m=v}}n[j+c]=m}}
+    a=new ImageData(n,sw,sh)}
+  sx.putImageData(a,0,0);const bg=mkCanvas(W,H),bx=bg.getContext('2d');bx.imageSmoothingQuality='high';bx.drawImage(sm,0,0,W,H);
+  const B=bx.getImageData(0,0,W,H).data,img=ctx.getImageData(0,0,W,H),d=img.data;bg.width=bg.height=1;
+  for(let i=0;i<d.length;i+=4){
+    if(mode==='bw'){const gg=d[i]*.299+d[i+1]*.587+d[i+2]*.114,gb=B[i]*.299+B[i+1]*.587+B[i+2]*.114+1;let n=(gg/gb-.5)/.33;
+      const v=n>=1?255:n<=0?0:255*n*n*(3-2*n);d[i]=d[i+1]=d[i+2]=v}
+    else for(let c=0;c<3;c++){const n=d[i+c]/(B[i+c]+1)*1.1-.1;d[i+c]=n>=1?255:n<=0?0:255*Math.pow(n,1.6)}}
+  ctx.putImageData(img,0,0)}
+function scRot(c,r){if(!r)return c;const o=r%2?mkCanvas(c.height,c.width):mkCanvas(c.width,c.height),x=o.getContext('2d');
+  x.translate(o.width/2,o.height/2);x.rotate(r*Math.PI/2);x.drawImage(c,-c.width/2,-c.height/2);c.width=c.height=1;return o}
+function scDecode(blob){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const c=mkCanvas(im.naturalWidth,im.naturalHeight);
+  c.getContext('2d').drawImage(im,0,0);URL.revokeObjectURL(im.src);res(c)};im.onerror=rej;im.src=URL.createObjectURL(blob)})}
+async function scRender(pg,max,prev){const c=await scDecode(prev?pg.pblob:pg.blob),id=c.getContext('2d').getImageData(0,0,c.width,c.height);
+  const o=warp(id.data,c.width,c.height,pg.q.map(p=>[p[0]*c.width,p[1]*c.height]),max);c.width=c.height=1;
+  const w=mkCanvas(o.width,o.height);w.getContext('2d').putImageData(o,0,0);scFilter(w,SC.filter);return scRot(w,pg.rot)}
+async function scThumb(pg){try{const c=await scRender(pg,240,true);pg.thumb=c.toDataURL('image/jpeg',.8);c.width=c.height=1}catch(e){console.error(e)}scRenderStrip()}
+function scDetectCanvas(cv,max){const k=Math.min(1,max/Math.max(cv.width,cv.height)),w=Math.max(2,Math.round(cv.width*k)),h=Math.max(2,Math.round(cv.height*k));
+  scSmall.width=w;scSmall.height=h;const x=scSmall.getContext('2d',{willReadFrequently:true});x.drawImage(cv,0,0,w,h);return detectDoc(x.getImageData(0,0,w,h),w,h)}
+async function scAdd(cv,hint){const W=cv.width,H=cv.height,k=Math.min(1,900/Math.max(W,H));
+  const pv=mkCanvas(Math.round(W*k),Math.round(H*k));pv.getContext('2d').drawImage(cv,0,0,pv.width,pv.height);
+  const q=scDetectCanvas(cv,560)||hint||null;
+  const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.92)),pblob=await new Promise(r=>pv.toBlob(r,'image/jpeg',.85));pv.width=pv.height=1;
+  const pg={blob,pblob,q:q||scFullQ(),auto:!!q,rot:0,thumb:null};SC.pages.push(pg);scRenderStrip();scThumb(pg);return pg}
+function scRenderStrip(){const s=$('#scStrip');
+  s.innerHTML=SC.pages.map((p,i)=>`<div class="th" data-i="${i}">${p.thumb?`<img src="${p.thumb}">`:'<i>…</i>'}<b>${i+1}</b>${p.auto?'':'<em title="沒偵測到文件邊緣，點一下手動調整">⚠️</em>'}</div>`).join('')
+    ||'<span class="emp">拍好的頁面會排在這裡，點一下可以調整範圍、旋轉或刪除</span>';
+  s.querySelectorAll('.th').forEach(el=>el.onclick=()=>scEditOpen(+el.dataset.i));s.scrollLeft=s.scrollWidth;
+  $('#scDone').textContent=SC.pages.length?`完成（${SC.pages.length} 頁）`:'完成'}
+function scUI(){$('#scAuto').classList.toggle('on',SC.auto);$('#scAuto').style.display=SC.stream?'':'none';
+  document.querySelectorAll('#scFilt button').forEach(b=>b.classList.toggle('on',b.dataset.f===SC.filter))}
+async function scOpen(){if(SC.on)return;SC.on=true;SC.pages=[];SC.edit=-1;SC.armed=true;SC.capSig=null;SC.capQ=null;SC.live=null;
+  $('#scan').classList.add('on');$('#scNoCam').style.display='none';$('#scMsg').textContent='開啟相機中…';scRenderStrip();
+  SC.stream=null;
+  if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia&&window.isSecureContext!==false){
+    try{SC.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:3840},height:{ideal:2880}}});
+      if(!SC.on){SC.stream.getTracks().forEach(t=>t.stop());SC.stream=null;return}
+      const v=$('#scVideo');v.srcObject=SC.stream;await v.play().catch(()=>{});scUI();scLoop();return}catch(e){console.warn(e);SC.stream=null}}
+  $('#scMsg').textContent='';$('#scNoCam').style.display='flex';scUI()}
+function scClose(force){if(!force&&SC.pages.length&&!confirm(`放棄已拍的 ${SC.pages.length} 頁？`))return;
+  SC.on=false;cancelAnimationFrame(SC.raf);if(SC.stream){SC.stream.getTracks().forEach(t=>t.stop());SC.stream=null}
+  $('#scVideo').srcObject=null;$('#scan').classList.remove('on');$('#scEdit').classList.remove('on');SC.edit=-1;SC.pages=[]}
+function scSig(img,w,h){const o=[];for(let gy=0;gy<12;gy++)for(let gx=0;gx<16;gx++){const j=((((gy+.5)*h/12)|0)*w+(((gx+.5)*w/16)|0))*4;o.push(img.data[j]*.3+img.data[j+1]*.59+img.data[j+2]*.11)}return o}
+function scLoop(){if(!SC.on||!SC.stream)return;SC.raf=requestAnimationFrame(scLoop);const now=performance.now();
+  if(now-SC.lastDet<200||SC.busy||SC.edit>=0)return;SC.lastDet=now;const v=$('#scVideo');if(!v.videoWidth)return;
+  const k=300/Math.max(v.videoWidth,v.videoHeight),w=Math.round(v.videoWidth*k),h=Math.round(v.videoHeight*k);
+  scSmall.width=w;scSmall.height=h;const x=scSmall.getContext('2d',{willReadFrequently:true});x.drawImage(v,0,0,w,h);
+  const img=x.getImageData(0,0,w,h);SC.sig=scSig(img,w,h);
+  if(SC.capSig){let df=0;SC.sig.forEach((a,i)=>df+=Math.abs(a-SC.capSig[i]));if(df/SC.sig.length>14)SC.armed=true}
+  scLive(detectDoc(img,w,h),now)}
+function scLive(q,now){const pr=SC.live;SC.live=q;
+  if(!q){if(!SC.lostAt)SC.lostAt=now;if(now-SC.lostAt>400)SC.armed=true;SC.stable=0}
+  else{SC.lostAt=0;const mv=pr?Math.max(...q.map((p,i)=>Math.hypot(p[0]-pr[i][0],p[1]-pr[i][1]))):1;
+    if(SC.capQ&&Math.max(...q.map((p,i)=>Math.hypot(p[0]-SC.capQ[i][0],p[1]-SC.capQ[i][1])))>0.1)SC.armed=true;
+    if(mv<0.02){if(!SC.stable)SC.stable=now}else SC.stable=0}
+  const hold=SC.auto&&SC.armed&&q&&SC.stable?Math.min(1,(now-SC.stable)/1100):0;
+  scDrawOv(q,hold);
+  $('#scMsg').textContent=!q?'把文件放進畫面（深色桌面背景最好認）':!SC.auto?'偵測到文件，按快門拍攝':!SC.armed?'已拍下 ✓ 換下一頁':hold>0?'保持不動…':'偵測到文件';
+  if(hold>=1&&now-SC.lastCap>1500)scShoot()}
+function scDrawOv(q,hold){const c=$('#scOv'),v=$('#scVideo'),cw=c.clientWidth,ch=c.clientHeight,d=Math.min(devicePixelRatio||1,2);
+  if(c.width!==Math.round(cw*d)||c.height!==Math.round(ch*d)){c.width=Math.round(cw*d);c.height=Math.round(ch*d)}
+  const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.clearRect(0,0,cw,ch);if(!q||!v.videoWidth)return;
+  const s=Math.min(cw/v.videoWidth,ch/v.videoHeight),ox=(cw-v.videoWidth*s)/2,oy=(ch-v.videoHeight*s)/2;
+  const P=q.map(p=>[ox+p[0]*v.videoWidth*s,oy+p[1]*v.videoHeight*s]);
+  x.beginPath();P.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath();
+  const col=hold>0?'34,197,94':'59,130,246';x.fillStyle=`rgba(${col},.22)`;x.fill();x.lineWidth=3;x.strokeStyle=`rgb(${col})`;x.stroke();
+  if(hold>0){const cx=P.reduce((a,p)=>a+p[0],0)/4,cy=P.reduce((a,p)=>a+p[1],0)/4;x.lineWidth=6;x.strokeStyle='#fff';
+    x.beginPath();x.arc(cx,cy,26,-Math.PI/2,-Math.PI/2+hold*Math.PI*2);x.stroke()}}
+async function scShoot(){if(!SC.stream){$('#scCam').click();return}if(SC.busy)return;const v=$('#scVideo');if(!v.videoWidth)return;SC.busy=true;
+  const cv=mkCanvas(v.videoWidth,v.videoHeight);cv.getContext('2d').drawImage(v,0,0);
+  const f=$('#scFlash');f.style.transition='none';f.style.opacity=.85;requestAnimationFrame(()=>requestAnimationFrame(()=>{f.style.transition='opacity .4s';f.style.opacity=0}));
+  try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}
+  const hint=SC.live;SC.capQ=SC.live;SC.capSig=SC.sig;SC.armed=false;SC.stable=0;SC.lastCap=performance.now();
+  try{await scAdd(cv,hint)}catch(e){console.error(e);toast('拍照失敗，請再試一次')}cv.width=cv.height=1;SC.busy=false}
+async function scFiles(files){if(!files.length)return;SC.busy=true;$('#scMsg').textContent='處理照片中…';
+  for(const f of files){try{const img=await loadImg(f),k=Math.min(1,3200/Math.max(img.naturalWidth,img.naturalHeight));
+      const cv=mkCanvas(Math.round(img.naturalWidth*k),Math.round(img.naturalHeight*k));cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+      URL.revokeObjectURL(img.src);await scAdd(cv);cv.width=cv.height=1}catch(e){console.error(e);toast('有照片無法讀取，已略過')}}
+  SC.busy=false;$('#scMsg').textContent=SC.stream?'':'';if(!SC.stream)toast(`已加入，共 ${SC.pages.length} 頁。可再按「📸 拍一張」繼續`,3000)}
+async function scDone(){if(!SC.pages.length){toast('還沒有拍任何一頁');return}
+  busy(true,'產生 PDF…');
+  try{const out=await PDFLib.PDFDocument.create();
+    for(let i=0;i<SC.pages.length;i++){busy(true,`整理掃描頁面… ${i+1}/${SC.pages.length}`);await new Promise(r=>setTimeout(r,20));
+      const cv=await scRender(SC.pages[i],2200,false),b=await new Promise(r=>cv.toBlob(r,'image/jpeg',.85)),jpg=await out.embedJpg(await b.arrayBuffer());
+      const L=842,land=cv.width>cv.height,w=land?L:Math.round(L*cv.width/cv.height),h=land?Math.round(L*cv.height/cv.width):L;
+      out.addPage([w,h]).drawImage(jpg,{x:0,y:0,width:w,height:h});cv.width=cv.height=1}
+    const bytes=await out.save(),d=new Date(),p2=n=>String(n).padStart(2,'0');
+    const nm=`掃描文件 ${d.getMonth()+1}-${d.getDate()} ${p2(d.getHours())}${p2(d.getMinutes())}.pdf`,n=SC.pages.length;
+    const file=new File([bytes],nm,{type:'application/pdf'});scClose(true);busy(false);
+    await openFiles([file],'scan:'+d.toISOString());toast(`已匯入 ${n} 頁掃描文件，可以開始書寫`,3000)}
+  catch(e){console.error(e);busy(false);toast('產生 PDF 失敗，請再試一次')}}
+// 編輯單頁
+function scEditGeom(){const b=$('#seView'),cw=b.clientWidth,ch=b.clientHeight,iw=SC.eimg.width,ih=SC.eimg.height,s=Math.min((cw-48)/iw,(ch-48)/ih);
+  return{cw,ch,s,ox:(cw-iw*s)/2,oy:(ch-ih*s)/2,iw,ih}}
+async function scEditOpen(i){const pg=SC.pages[i];if(!pg)return;SC.edit=i;SC.eimg=await scDecode(pg.pblob);SC.eq=pg.q.map(p=>p.slice());SC.erot=pg.rot;
+  $('#scEdit').classList.add('on');scEditTitle();scEditDraw()}
+function scEditTitle(){$('#seNum').textContent=`第 ${SC.edit+1} / ${SC.pages.length} 頁 · 拖曳四個角對準文件邊緣`+(SC.erot?`（完成後旋轉 ${SC.erot*90}°）`:'')}
+function scEditDraw(){if(SC.edit<0||!SC.eimg)return;const c=$('#seCv'),g=scEditGeom(),d=Math.min(devicePixelRatio||1,2);c.width=g.cw*d;c.height=g.ch*d;
+  const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);x.drawImage(SC.eimg,g.ox,g.oy,g.iw*g.s,g.ih*g.s);
+  const P=SC.eq.map(p=>[g.ox+p[0]*g.iw*g.s,g.oy+p[1]*g.ih*g.s]);
+  x.beginPath();x.rect(0,0,g.cw,g.ch);P.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath();x.fillStyle='rgba(0,0,0,.5)';x.fill('evenodd');
+  x.beginPath();P.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.closePath();x.lineWidth=2.5;x.strokeStyle='#3b82f6';x.stroke();
+  P.forEach((p,i)=>{x.beginPath();x.arc(p[0],p[1],SC.drag===i?18:14,0,Math.PI*2);x.fillStyle='rgba(255,255,255,.9)';x.fill();x.lineWidth=3;x.strokeStyle='#2563eb';x.stroke()});
+  if(SC.drag>=0){const p=SC.eq[SC.drag],L=130,z=g.s*3,sx=p[0]*g.iw,sy=p[1]*g.ih,lx=P[SC.drag][0]<g.cw/2?g.cw-L/2-16:L/2+16,ly=L/2+16;
+    x.save();x.beginPath();x.arc(lx,ly,L/2,0,Math.PI*2);x.clip();x.fillStyle='#000';x.fillRect(lx-L/2,ly-L/2,L,L);
+    x.drawImage(SC.eimg,sx-L/2/z,sy-L/2/z,L/z,L/z,lx-L/2,ly-L/2,L,L);x.restore();
+    x.beginPath();x.arc(lx,ly,L/2,0,Math.PI*2);x.lineWidth=3;x.strokeStyle='#fff';x.stroke();
+    x.beginPath();x.moveTo(lx-12,ly);x.lineTo(lx+12,ly);x.moveTo(lx,ly-12);x.lineTo(lx,ly+12);x.lineWidth=2;x.strokeStyle='#ef4444';x.stroke()}}
+{const c=$('#seCv');let dg=-1;const pt=e=>{const r=c.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+ c.addEventListener('pointerdown',e=>{if(SC.edit<0)return;const g=scEditGeom(),[x,y]=pt(e);let b=-1,bd=50;
+   SC.eq.forEach((p,i)=>{const dd=Math.hypot(g.ox+p[0]*g.iw*g.s-x,g.oy+p[1]*g.ih*g.s-y);if(dd<bd){bd=dd;b=i}});
+   if(b<0)return;dg=b;SC.drag=b;try{c.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault();scEditDraw()});
+ c.addEventListener('pointermove',e=>{if(dg<0)return;const g=scEditGeom(),[x,y]=pt(e);
+   SC.eq[dg]=[Math.max(0,Math.min(1,(x-g.ox)/(g.iw*g.s))),Math.max(0,Math.min(1,(y-g.oy)/(g.ih*g.s)))];scEditDraw()});
+ const up=()=>{if(dg<0)return;dg=-1;SC.drag=-1;scEditDraw()};c.addEventListener('pointerup',up);c.addEventListener('pointercancel',up)}
+function scEditClose(){SC.edit=-1;SC.drag=-1;if(SC.eimg){SC.eimg.width=SC.eimg.height=1;SC.eimg=null}$('#scEdit').classList.remove('on')}
+$('#seCancel').onclick=scEditClose;
+$('#seOk').onclick=()=>{const pg=SC.pages[SC.edit];if(pg){const q=scOrder(SC.eq);if(polyArea(q)<0.01){toast('範圍太小了');return}pg.q=q;pg.auto=true;pg.rot=SC.erot;pg.thumb=null;scThumb(pg)}scEditClose()};
+$('#seAuto').onclick=()=>{const q=scDetectCanvas(SC.eimg,560);if(q){SC.eq=q;scEditDraw();toast('已重新偵測文件範圍',1500)}else toast('偵測不到文件邊緣，請手動拖曳四個角',2600)};
+$('#seFull').onclick=()=>{SC.eq=[[0,0],[1,0],[1,1],[0,1]];scEditDraw()};
+$('#seRot').onclick=()=>{SC.erot=(SC.erot+1)%4;scEditTitle()};
+$('#seMove').onclick=()=>{const i=SC.edit;if(i<1){toast('已經是第一頁');return}[SC.pages[i-1],SC.pages[i]]=[SC.pages[i],SC.pages[i-1]];SC.edit=i-1;scEditTitle();scRenderStrip()};
+$('#seDel').onclick=()=>{SC.pages.splice(SC.edit,1);scEditClose();scRenderStrip();toast('已刪除這一頁',1500)};
+window.addEventListener('resize',()=>{if(SC.edit>=0)scEditDraw()});
+$('#bScan').onclick=$('#wScan').onclick=scOpen;
+$('#scClose').onclick=()=>scClose(false);$('#scShut').onclick=scShoot;$('#scDone').onclick=scDone;
+$('#scAuto').onclick=()=>{SC.auto=!SC.auto;localStorage.setItem('nb-sca',SC.auto?'1':'0');SC.armed=true;scUI();toast(SC.auto?'自動快門：對準文件保持不動就會自動拍':'自動快門已關閉，請按快門拍攝',2400)};
+document.querySelectorAll('#scFilt button').forEach(b=>b.onclick=async()=>{SC.filter=b.dataset.f;localStorage.setItem('nb-scf',SC.filter);scUI();
+  for(const pg of SC.pages){pg.thumb=null}scRenderStrip();for(const pg of SC.pages)await scThumb(pg)});
+$('#scCamBtn').onclick=$('#scNc1').onclick=()=>$('#scCam').click();
+$('#scPickBtn').onclick=$('#scNc2').onclick=()=>$('#scPick').click();
+$('#scCam').onchange=e=>{const f=[...e.target.files];e.target.value='';scFiles(f)};
+$('#scPick').onchange=e=>{const f=[...e.target.files];e.target.value='';scFiles(f)};
+
+buildColors();buildWidths();updateTouchBtn();renderRecents();renderTabs();
+</script>
+</body>
+</html>
