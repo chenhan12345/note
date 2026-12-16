@@ -119,6 +119,9 @@ body.hand .page .ink{cursor:grab}
 body.pen .page .ink,body.hl .page .ink{cursor:crosshair}
 body.eraser .page .ink{cursor:cell}
 #viewer{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.lpring{position:fixed;z-index:80;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;border:3px solid #2563eb;pointer-events:none;opacity:0;transform:scale(.3)}
+.lpring.go{animation:lpg var(--d) linear forwards}
+@keyframes lpg{from{opacity:.25;transform:scale(1.3)}to{opacity:.9;transform:scale(.55)}}
 .selbar{position:absolute;z-index:5;display:flex;gap:6px;transform:translate(-50%,-100%);margin-top:-10px;white-space:nowrap}
 .selbar button{height:38px;background:#111827;color:#fff;border-radius:19px;padding:0 14px;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
 body.laser .page .ink{cursor:none}
@@ -607,8 +610,8 @@ function updateTouchBtn(){const m=S.touchMode,eff=fingerDraws()?'書寫':'捲動
   $('#bStylus').textContent=m==='auto'?`👆 手指：自動（${eff}）`:`👆 手指：${eff}`;$('#bStylus').classList.toggle('on',!fingerDraws())}
 function attachInput(p){
   const c=p.ink;let pid=null,ptype=null,erased=null,laserL=null,rsnap=null,hold0=null,holdT=0,lpT=0,lp0=null,drag=null;
-  const armLP=(e,x,y)=>{clearTimeout(lpT);lp0=null;if(!p.strokes.length)return;const r=8/p.S;if(!p.strokes.some(s=>hitStroke(s,x,y,r)))return;lp0={x:e.clientX,y:e.clientY};
-    lpT=setTimeout(()=>{if(pid===null||!p.live||p.live.sh||!lp0)return;const L=clusterAt(p,x,y);if(!L)return;p.live=null;clearTimeout(holdT);hold0=null;lp0=null;
+  const armLP=(e,x,y)=>{clearTimeout(lpT);lp0=null;lpRing();if(!p.strokes.length||!lpSeed(p,x,y))return;lp0={x:e.clientX,y:e.clientY};lpRing(e.clientX,e.clientY);
+    lpT=setTimeout(()=>{lpRing();if(pid===null||!p.live||p.live.sh||!lp0)return;const L=clusterAt(p,x,y);if(!L)return;p.live=null;clearTimeout(holdT);hold0=null;lp0=null;
       clearSel();selectStrokes(p,L);drag=1;selDragStart(x,y);try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}},LP_MS)};
   const toPage=q=>{const r=c.getBoundingClientRect();return{x:r1((q.x-r.left)/p.S),y:r1((q.y-r.top)/p.S)}};
   const armHold=()=>{clearTimeout(holdT);if(S.shape==='off')return;holdT=setTimeout(()=>{if(pid===null||!p.live||p.live.sh)return;
@@ -621,7 +624,7 @@ function attachInput(p){
     if(e.pointerType==='touch'){
       if(!fingerDraws()||G.pts.size||G.touchDraw||G.pen>0)return; // 交給 viewer 手勢
     }
-    if(pid!==null&&ptype==='touch'&&e.pointerType==='pen'){p.live=null;erased=null;if(laserL){p.laser.splice(p.laser.indexOf(laserL),1);laserL=null}pid=null;G.touchDraw=null;INK.down=Math.max(0,INK.down-1);clearTimeout(lpT);lp0=null;if(drag){drag=null;selDragEnd()}drawInk(p)} // 筆落下：丟棄手掌筆跡
+    if(pid!==null&&ptype==='touch'&&e.pointerType==='pen'){p.live=null;erased=null;if(laserL){p.laser.splice(p.laser.indexOf(laserL),1);laserL=null}pid=null;G.touchDraw=null;INK.down=Math.max(0,INK.down-1);clearTimeout(lpT);lp0=null;lpRing();if(drag){drag=null;selDragEnd()}drawInk(p)} // 筆落下：丟棄手掌筆跡
     if(e.button>0||pid!==null)return;
     clearTimeout(eraT);
     const q0=pos(e),onSel=SEL&&SEL.p===p&&inSel(q0.x,q0.y)&&S.tool!=='eraser'&&S.tool!=='laser';
@@ -629,7 +632,7 @@ function attachInput(p){
     e.nb=true;e.preventDefault();pid=e.pointerId;ptype=e.pointerType;try{c.setPointerCapture(pid)}catch(_){}
     INK.down++;
     if(ptype==='pen'){G.pen++;G.cancelForPen()}
-    if(ptype==='touch')G.touchDraw=()=>{const id=pid;if(drag){drag=null;selDragEnd()}clearTimeout(lpT);lp0=null;INK.down=Math.max(0,INK.down-1);p.live=null;erased=null;if(laserL){p.laser.splice(p.laser.indexOf(laserL),1);laserL=null}pid=null;G.touchDraw=null;drawInk(p);return id};
+    if(ptype==='touch')G.touchDraw=()=>{const id=pid;if(drag){drag=null;selDragEnd()}clearTimeout(lpT);lp0=null;lpRing();INK.down=Math.max(0,INK.down-1);p.live=null;erased=null;if(laserL){p.laser.splice(p.laser.indexOf(laserL),1);laserL=null}pid=null;G.touchDraw=null;drawInk(p);return id};
     if(onSel){drag=1;selDragStart(q0.x,q0.y);return}
     const {x,y}=pos(e);
     if(S.tool==='pen'||S.tool==='hl'){
@@ -646,7 +649,7 @@ function attachInput(p){
     if(e.pointerId!==pid)return;
     e.nb=true;
     if(drag){const q=pos(e);selDragMove(q.x,q.y);return}
-    if(lp0&&Math.hypot(e.clientX-lp0.x,e.clientY-lp0.y)>7){clearTimeout(lpT);lp0=null}
+    if(lp0&&Math.hypot(e.clientX-lp0.x,e.clientY-lp0.y)>10){clearTimeout(lpT);lp0=null;lpRing()}
     if(p.live&&rsnap){const b=toPage(rulerPt(rsnap,rulerT(e.clientX,e.clientY)));p.live.p[2]=b.x;p.live.p[3]=b.y;reqDraw(p);return}
     if(p.live&&p.live.held){if(p.live.held==='直線'&&p.live.p.length===4){const q=pos(e),a=p.live.p,v=snapAng(a[0],a[1],q.x,q.y);a[2]=r1(v[0]);a[3]=r1(v[1]);reqDraw(p)}return}
     if(p.live&&hold0&&Math.hypot(e.clientX-hold0.x,e.clientY-hold0.y)>4){hold0={x:e.clientX,y:e.clientY};armHold()}
@@ -664,7 +667,7 @@ function attachInput(p){
     if(e.pointerId!==pid)return;e.nb=true;pid=null;
     if(ptype==='pen'){G.pen=Math.max(0,G.pen-1);G.penUpAt=performance.now()}
     if(ptype==='touch')G.touchDraw=null;
-    clearTimeout(holdT);hold0=null;clearTimeout(lpT);lp0=null;
+    clearTimeout(holdT);hold0=null;clearTimeout(lpT);lp0=null;lpRing();
     INK.down=Math.max(0,INK.down-1);INK.last=performance.now();
     if(drag){drag=null;selDragEnd()}
     if(S.tool==='eraser'&&ptype!=='mouse')armEraserBack();
@@ -778,7 +781,14 @@ function armEraserBack(){clearTimeout(eraT);const ms=+(localStorage.getItem('nb-
 /* ---------- 長按選取、拖曳移動 ---------- */
 const LP_MS=450;let selBar=null;
 function sBox(s){const a=s.p,h=s.w/2;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let i=0;i+1<a.length;i+=2){const x=a[i],y=a[i+1];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}return{x0:x0-h,y0:y0-h,x1:x1+h,y1:y1+h}}
-function clusterAt(p,x,y){const r=8/p.S;let seed=p.strokes.filter(s=>hitStroke(s,x,y,r));if(!seed.length)return null;
+function lpSeed(p,x,y){const r=14/p.S;let seed=p.strokes.filter(s=>hitStroke(s,x,y,r));
+  if(!seed.length){const pad=5/p.S,big=90/p.S;seed=p.strokes.filter(s=>{if(s.t==='hl')return false;const b=sBox(s);return b.x1-b.x0<big&&b.y1-b.y0<big&&x>b.x0-pad&&x<b.x1+pad&&y>b.y0-pad&&y<b.y1+pad})}
+  return seed.length?seed:null}
+let lpEl=null,lpShowT=0;
+function lpRing(cx,cy){clearTimeout(lpShowT);if(lpEl)lpEl.remove();lpEl=null;if(cx===undefined)return;
+  lpShowT=setTimeout(()=>{lpEl=document.createElement('div');lpEl.className='lpring';lpEl.style.left=cx+'px';lpEl.style.top=cy+'px';lpEl.style.setProperty('--d',(LP_MS-120)+'ms');
+    document.body.appendChild(lpEl);requestAnimationFrame(()=>lpEl&&lpEl.classList.add('go'))},120)}
+function clusterAt(p,x,y){let seed=lpSeed(p,x,y);if(!seed)return null;
   const hl=seed.every(s=>s.t==='hl');if(!hl)seed=seed.filter(s=>s.t!=='hl');
   const g=10/p.S,cand=p.strokes.filter(s=>(s.t==='hl')===hl&&!seed.includes(s)).map(s=>({s,b:sBox(s)})),boxes=seed.map(sBox),out=seed.slice();
   let grew=true;while(grew&&cand.length){grew=false;for(let i=cand.length-1;i>=0;i--){const b=cand[i].b;
