@@ -118,6 +118,9 @@ body.hasTabs #tabs{display:flex}
 body.hand .page .ink{cursor:grab}
 body.pen .page .ink,body.hl .page .ink{cursor:crosshair}
 body.eraser .page .ink{cursor:cell}
+#viewer{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.selbar{position:absolute;z-index:5;display:flex;gap:6px;transform:translate(-50%,-100%);margin-top:-10px;white-space:nowrap}
+.selbar button{height:38px;background:#111827;color:#fff;border-radius:19px;padding:0 14px;font-size:14px;box-shadow:0 2px 8px rgba(0,0,0,.25)}
 body.laser .page .ink{cursor:none}
 #welcome{max-width:640px;margin:40px auto;background:#fff;border-radius:18px;padding:34px;box-shadow:0 4px 24px rgba(0,0,0,.08);text-align:center}
 #welcome h1{margin:0 0 8px;font-size:26px}
@@ -180,7 +183,7 @@ body.fs #bar{opacity:.92}
     <button id="bZoomIn" title="放大">＋</button>
   </div>
   <div class="grp">
-    <button id="bStylus" title="切換手指的功能：自動（偵測到觸控筆後手指改為捲動）／捲動／書寫">👆 手指：自動</button>
+    <button id="bStylus" title="切換手指的功能：捲動（預設）／書寫／自動">👆 手指：捲動</button>
     <button id="bSync" title="筆記同步到 Google 雲端硬碟">☁️ 同步</button>
     <button id="bFs" title="全螢幕上課">⛶</button>
     <button id="bExport" class="primary" title="匯出含筆跡的 PDF">⬇ 匯出 PDF</button>
@@ -259,6 +262,7 @@ body.fs #bar{opacity:.92}
       <li>專案編號可在「Cloud 總覽 → 資訊主頁」看到。</li>
     </ol>
     <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="cfgSync" style="width:20px;height:20px"> 自動把筆記同步到 Google 雲端硬碟（「課堂白板」資料夾）</label>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:8px">🧽 橡皮擦用完、筆離開 <select id="cfgEra" style="height:34px;font-size:14px"><option value="0">不自動切回</option><option value="1000">1 秒後</option><option value="1500">1.5 秒後</option><option value="3000">3 秒後</option></select> 自動切回筆</label>
     <label>OAuth 用戶端 ID</label>
     <input type="text" id="cfgClient" placeholder="xxxxxxxx.apps.googleusercontent.com">
     <label>API 金鑰</label>
@@ -281,8 +285,8 @@ const DPR=()=>Math.min(window.devicePixelRatio||1,2.5);
 const COLORS=['#111827','#6b7280','#ffffff','#dc2626','#f97316','#eab308','#16a34a','#0d9488','#2563eb','#0ea5e9','#7c3aed','#db2777','#92400e','#1e3a8a'];
 const LASER_COLORS=['#ff2020','#22e05a','#2f7bff','#c040ff','#ff9500'];
 const HL_COLORS=['#fde047','#86efac','#f9a8d4','#93c5fd','#fdba74','#c4b5fd','#67e8f9','#d1d5db'];
-const WIDTHS=[1.5,3,6];
-const S={pages:[],zoom:1,tool:'pen',color:COLORS[0],hlColor:HL_COLORS[0],laserColor:LASER_COLORS[0],width:3,touchMode:'auto',penSeen:false,
+const WIDTHS=[0.8,1.5,3,6];var eraT=0,SEL=null,pushUrgent=false;const INK={down:0,last:0};
+const S={pages:[],zoom:1,tool:'pen',color:COLORS[0],hlColor:HL_COLORS[0],laserColor:LASER_COLORS[0],width:WIDTHS.includes(+localStorage.getItem('nb-width'))?+localStorage.getItem('nb-width'):1.5,touchMode:['scroll','draw','auto'].includes(localStorage.getItem('nb-touch'))?localStorage.getItem('nb-touch'):'scroll',penSeen:false,prevDraw:'pen',
   key:null,pdf:null,images:[],undo:[],redo:[],cur:0,title:''};
 
 /* ---------- toolbar ---------- */
@@ -306,9 +310,9 @@ try{const k=JSON.parse(localStorage.getItem('nb-colors')||'null');if(k){S.color=
 function buildWidths(){
   const g=$('#widths');g.innerHTML='';
   WIDTHS.forEach(w=>{const b=document.createElement('button');b.className='wd'+(w===S.width?' on':'');
-    b.innerHTML=`<i style="height:${Math.max(2,w*1.3)}px"></i>`;b.title='粗細';b.onclick=()=>{S.width=w;buildWidths()};g.appendChild(b)});
+    b.innerHTML=`<i style="height:${Math.max(1,w*1.4)}px"></i>`;b.title='粗細 '+w;b.onclick=()=>{S.width=w;try{localStorage.setItem('nb-width',w)}catch(_){}buildWidths()};g.appendChild(b)});
 }
-function setTool(t){S.tool=t;document.body.classList.remove('hand','pen','hl','eraser','laser');document.body.classList.add(t);
+function setTool(t){S.tool=t;if(t==='pen'||t==='hl')S.prevDraw=t;if(t!=='eraser')clearTimeout(eraT);document.body.classList.remove('hand','pen','hl','eraser','laser');document.body.classList.add(t);
   document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));buildColors()}
 document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>setTool(b.dataset.tool));
 
@@ -359,7 +363,7 @@ function loadImg(f){return new Promise((res,rej)=>{const img=new Image();img.onl
 function openBlank(){resetDoc();S.pages.push({kind:'blank',w:595,h:842,strokes:[]});S.srcFiles=[];
   const d=new Date();S.title=`空白白板 ${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
   S.key='blank:'+d.toISOString();showDoc();saveNow(true)}
-function resetDoc(){flushSave();S.pages=[];S.srcFiles=[];S.pdf=null;S.pdfBytes=null;S.images=[];S.undo=[];S.redo=[];S.cur=0;S.zoom=1;$('#bZoomFit').textContent='100%'}
+function resetDoc(){flushSave();SEL=null;INK.down=0;S.pages=[];S.srcFiles=[];S.pdf=null;S.pdfBytes=null;S.images=[];S.undo=[];S.redo=[];S.cur=0;S.zoom=1;$('#bZoomFit').textContent='100%'}
 
 /* ---------- persistence：檔案＋筆跡存在這台裝置（IndexedDB） ---------- */
 const DB=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('classnote',1);
@@ -371,7 +375,9 @@ const DB=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=indexe
     all:st=>tx(st,'readonly',o=>o.getAll())}})();
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 let saveT,dirty=false;
-function save(){dirty=true;clearTimeout(saveT);saveT=setTimeout(()=>saveNow(false),500)}
+function inkBusy(){return G.pen>0||INK.down>0||performance.now()-INK.last<1200}
+function save(){dirty=true;clearTimeout(saveT);saveT=setTimeout(trySave,900)}
+function trySave(){if(!dirty)return;if(inkBusy()){saveT=setTimeout(trySave,700);return}saveNow(false)}
 function flushSave(){if(dirty){clearTimeout(saveT);saveNow(false)}}
 async function saveNow(withFiles){
   dirty=false;if(!S.key)return;const key=S.key;
@@ -414,7 +420,7 @@ async function renderRecents(){
     if(del){e.stopPropagation();if(confirm(`刪除「${d.title}」的筆記？${d.remote&&d.remote.id?'\n（雲端硬碟上的備份也會移到垃圾桶）':''}`)){cloudDelete(d);DB.del('docs',d.key);DB.del('files',d.key);try{localStorage.removeItem('nb:'+d.key)}catch(_){}GR.list.forEach(g=>g.tabs=g.tabs.filter(t=>t.key!==d.key));TABS=curGroup().tabs;saveTabs();renderTabs();renderRecents()}return}
     reopen(d.key)});
 }
-function goHome(){flushSave();resetDoc();S.key=null;if(io)io.disconnect();pagesEl.innerHTML='';$('#title').textContent='';document.title='課堂白板';
+function goHome(){pushSoon();flushSave();resetDoc();S.key=null;if(io)io.disconnect();pagesEl.innerHTML='';$('#title').textContent='';document.title='課堂白板';
   $('#pageInfo').textContent='– / –';$('#welcome').style.display='';viewer.scrollTop=0;renderRecents();renderTabs()}
 $('#bHome').onclick=goHome;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushSave()});
@@ -469,7 +475,7 @@ function renderTabs(){
   if(S.key&&TABS.some(t=>t.key===S.key)&&curGroup().last!==S.key){curGroup().last=S.key;saveTabs()}
   const on=box.querySelector('.tb.on');if(on)on.scrollIntoView({inline:'nearest',block:'nearest'});
 }
-async function switchTo(key){if(key===S.key)return;flushSave();await new Promise(r=>setTimeout(r,30));
+async function switchTo(key){if(key===S.key)return;pushSoon();flushSave();await new Promise(r=>setTimeout(r,30));
   const d=await DB.get('docs',key).catch(()=>null);
   if(!d){TABS=TABS.filter(t=>t.key!==key);saveTabs();renderTabs();toast('這份筆記已不在裝置中');return}
   await reopen(key)}
@@ -506,6 +512,7 @@ function layout(){
   S.pages.forEach(p=>{p.S=tw/(S.pages[0]?.w||p.w)*(p.w/p.w);p.S=tw/p.w;
     p.el.style.width=Math.round(p.w*p.S)+'px';p.el.style.height=Math.round(p.h*p.S)+'px';
     if(p.active){p.rendered=false;activate(p,true)}});
+  if(SEL&&selBar&&selBar.style.display!=='none')showSelBar();
 }
 function sizeCanvas(c,p){const d=DPR();c.width=Math.round(p.w*p.S*d);c.height=Math.round(p.h*p.S*d)}
 async function activate(p,force){
@@ -545,14 +552,29 @@ function rebuildCache(p){
   if(!p.cache)p.cache=document.createElement('canvas');
   p.cache.width=p.ink.width;p.cache.height=p.ink.height;
   const ctx=p.cache.getContext('2d'),k=p.ink.width/p.w;ctx.setTransform(k,0,0,k,0,0);
-  p.strokes.filter(s=>s.t==='hl').forEach(s=>drawStroke(ctx,s));
-  p.strokes.filter(s=>s.t!=='hl').forEach(s=>drawStroke(ctx,s));
+  const L=p.selSet?p.strokes.filter(s=>!p.selSet.has(s)):p.strokes;
+  L.filter(s=>s.t==='hl').forEach(s=>drawStroke(ctx,s));
+  L.filter(s=>s.t!=='hl').forEach(s=>drawStroke(ctx,s));
 }
-function drawInk(p){
+function cacheAdd(p,s){if(!p.active)return;if(!p.cache||s.t==='hl'||p.selSet){rebuildCache(p);return}
+  const ctx=p.cache.getContext('2d'),k=p.ink.width/p.w;ctx.setTransform(k,0,0,k,0,0);drawStroke(ctx,s)}
+// 每個畫面更新只重畫一次，且書寫中只重畫筆尖附近的區域
+const DQ=new Map();let dqRaf=0;
+function reqDraw(p,r){if(!r)DQ.set(p,null);else{const o=DQ.get(p);if(o===undefined)DQ.set(p,r);else if(o)DQ.set(p,{x0:Math.min(o.x0,r.x0),y0:Math.min(o.y0,r.y0),x1:Math.max(o.x1,r.x1),y1:Math.max(o.y1,r.y1)})}
+  if(!dqRaf)dqRaf=requestAnimationFrame(flushDraw)}
+function flushDraw(){dqRaf=0;const L=[...DQ];DQ.clear();for(const [p,r] of L){if(p._rb){p._rb=0;rebuildCache(p);drawInk(p)}else drawInk(p,r)}}
+function drawInk(p,r){
   if(!p.active)return;
-  const ctx=p.ink.getContext('2d');ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,p.ink.width,p.ink.height);
+  const ctx=p.ink.getContext('2d');ctx.setTransform(1,0,0,1,0,0);const k=p.ink.width/p.w;
+  if(r&&!p.laser.length&&!p.selSet){
+    const x=Math.max(0,Math.floor(r.x0*k)),y=Math.max(0,Math.floor(r.y0*k)),w=Math.min(p.ink.width,Math.ceil(r.x1*k))-x,h=Math.min(p.ink.height,Math.ceil(r.y1*k))-y;
+    if(w<=0||h<=0)return;
+    ctx.save();ctx.clearRect(x,y,w,h);if(p.cache)ctx.drawImage(p.cache,x,y,w,h,x,y,w,h);
+    ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.setTransform(k,0,0,k,0,0);if(p.live)drawStroke(ctx,p.live);ctx.restore();return}
+  ctx.clearRect(0,0,p.ink.width,p.ink.height);
   if(p.cache)ctx.drawImage(p.cache,0,0);
-  const k=p.ink.width/p.w;ctx.setTransform(k,0,0,k,0,0);
+  ctx.setTransform(k,0,0,k,0,0);
+  if(p.selSet&&SEL&&SEL.p===p)drawSel(ctx,p);
   if(p.live)drawStroke(ctx,p.live);
   if(p.laser.length){
     const now=performance.now();ctx.lineCap='round';ctx.lineJoin='round';
@@ -584,7 +606,10 @@ function fingerDraws(){return S.touchMode==='draw'||(S.touchMode==='auto'&&!S.pe
 function updateTouchBtn(){const m=S.touchMode,eff=fingerDraws()?'書寫':'捲動';
   $('#bStylus').textContent=m==='auto'?`👆 手指：自動（${eff}）`:`👆 手指：${eff}`;$('#bStylus').classList.toggle('on',!fingerDraws())}
 function attachInput(p){
-  const c=p.ink;let pid=null,ptype=null,erased=null,laserL=null,rsnap=null,hold0=null,holdT=0;
+  const c=p.ink;let pid=null,ptype=null,erased=null,laserL=null,rsnap=null,hold0=null,holdT=0,lpT=0,lp0=null,drag=null;
+  const armLP=(e,x,y)=>{clearTimeout(lpT);lp0=null;if(!p.strokes.length)return;const r=8/p.S;if(!p.strokes.some(s=>hitStroke(s,x,y,r)))return;lp0={x:e.clientX,y:e.clientY};
+    lpT=setTimeout(()=>{if(pid===null||!p.live||p.live.sh||!lp0)return;const L=clusterAt(p,x,y);if(!L)return;p.live=null;clearTimeout(holdT);hold0=null;lp0=null;
+      clearSel();selectStrokes(p,L);drag=1;selDragStart(x,y);try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}},LP_MS)};
   const toPage=q=>{const r=c.getBoundingClientRect();return{x:r1((q.x-r.left)/p.S),y:r1((q.y-r.top)/p.S)}};
   const armHold=()=>{clearTimeout(holdT);if(S.shape==='off')return;holdT=setTimeout(()=>{if(pid===null||!p.live||p.live.sh)return;
     const r=recognize(p.live.p,'hold');if(r){p.live.p=r.p;p.live.sh=1;p.live.held=r.k;drawInk(p);try{navigator.vibrate&&navigator.vibrate(10)}catch(_){}}},550)};
@@ -596,18 +621,23 @@ function attachInput(p){
     if(e.pointerType==='touch'){
       if(!fingerDraws()||G.pts.size||G.touchDraw||G.pen>0)return; // 交給 viewer 手勢
     }
-    if(pid!==null&&ptype==='touch'&&e.pointerType==='pen'){p.live=null;erased=null;if(laserL){p.laser.splice(p.laser.indexOf(laserL),1);laserL=null}pid=null;G.touchDraw=null;drawInk(p)} // 筆落下：丟棄手掌筆跡
+    if(pid!==null&&ptype==='touch'&&e.pointerType==='pen'){p.live=null;erased=null;if(laserL){p.laser.splice(p.laser.indexOf(laserL),1);laserL=null}pid=null;G.touchDraw=null;INK.down=Math.max(0,INK.down-1);clearTimeout(lpT);lp0=null;if(drag){drag=null;selDragEnd()}drawInk(p)} // 筆落下：丟棄手掌筆跡
     if(e.button>0||pid!==null)return;
+    clearTimeout(eraT);
+    const q0=pos(e),onSel=SEL&&SEL.p===p&&inSel(q0.x,q0.y)&&S.tool!=='eraser'&&S.tool!=='laser';
+    if(SEL&&!onSel)clearSel();
     e.nb=true;e.preventDefault();pid=e.pointerId;ptype=e.pointerType;try{c.setPointerCapture(pid)}catch(_){}
+    INK.down++;
     if(ptype==='pen'){G.pen++;G.cancelForPen()}
-    if(ptype==='touch')G.touchDraw=()=>{const id=pid;p.live=null;erased=null;if(laserL){p.laser.splice(p.laser.indexOf(laserL),1);laserL=null}pid=null;G.touchDraw=null;drawInk(p);return id};
+    if(ptype==='touch')G.touchDraw=()=>{const id=pid;if(drag){drag=null;selDragEnd()}clearTimeout(lpT);lp0=null;INK.down=Math.max(0,INK.down-1);p.live=null;erased=null;if(laserL){p.laser.splice(p.laser.indexOf(laserL),1);laserL=null}pid=null;G.touchDraw=null;drawInk(p);return id};
+    if(onSel){drag=1;selDragStart(q0.x,q0.y);return}
     const {x,y}=pos(e);
     if(S.tool==='pen'||S.tool==='hl'){
       const w=S.tool==='hl'?S.width*5:S.width;
       p.live={t:S.tool,c:S.tool==='hl'?S.hlColor:S.color,w,p:[r1(x),r1(y)]};
       rsnap=rulerSnap(e.clientX,e.clientY);hold0=null;
       if(rsnap){rsnap.off=w*p.S/2+1;const a=toPage(rulerPt(rsnap,rulerT(e.clientX,e.clientY)));p.live.p=[a.x,a.y,a.x,a.y];p.live.sh=1}
-      else{hold0={x:e.clientX,y:e.clientY};armHold()}
+      else{hold0={x:e.clientX,y:e.clientY};armHold();armLP(e,x,y)}
       drawInk(p);
     }else if(S.tool==='eraser'){erased=[];eraseAt(p,x,y,erased)}
     else if(S.tool==='laser'){laserL={c:S.laserColor,pts:[r1(x),r1(y)],up:0};p.laser.push(laserL);drawInk(p)}
@@ -615,26 +645,34 @@ function attachInput(p){
   c.addEventListener('pointermove',e=>{
     if(e.pointerId!==pid)return;
     e.nb=true;
-    if(p.live&&rsnap){const b=toPage(rulerPt(rsnap,rulerT(e.clientX,e.clientY)));p.live.p[2]=b.x;p.live.p[3]=b.y;drawInk(p);return}
-    if(p.live&&p.live.held){if(p.live.held==='直線'&&p.live.p.length===4){const q=pos(e),a=p.live.p,v=snapAng(a[0],a[1],q.x,q.y);a[2]=r1(v[0]);a[3]=r1(v[1]);drawInk(p)}return}
+    if(drag){const q=pos(e);selDragMove(q.x,q.y);return}
+    if(lp0&&Math.hypot(e.clientX-lp0.x,e.clientY-lp0.y)>7){clearTimeout(lpT);lp0=null}
+    if(p.live&&rsnap){const b=toPage(rulerPt(rsnap,rulerT(e.clientX,e.clientY)));p.live.p[2]=b.x;p.live.p[3]=b.y;reqDraw(p);return}
+    if(p.live&&p.live.held){if(p.live.held==='直線'&&p.live.p.length===4){const q=pos(e),a=p.live.p,v=snapAng(a[0],a[1],q.x,q.y);a[2]=r1(v[0]);a[3]=r1(v[1]);reqDraw(p)}return}
     if(p.live&&hold0&&Math.hypot(e.clientX-hold0.x,e.clientY-hold0.y)>4){hold0={x:e.clientX,y:e.clientY};armHold()}
     const evs=e.getCoalescedEvents?e.getCoalescedEvents():[e];
     for(const ev of (evs.length?evs:[e])){const {x,y}=pos(ev);
       if(p.live){const a=p.live.p,lx=a[a.length-2],ly=a[a.length-1];if(Math.hypot(x-lx,y-ly)*p.S>=1.2)a.push(r1(x),r1(y))}
       else if(S.tool==='eraser'&&erased)eraseAt(p,x,y,erased);
       else if(laserL)laserL.pts.push(r1(x),r1(y))}
-    if(p.live||laserL)drawInk(p);
+    if(laserL)reqDraw(p);
+    else if(p.live){const L=p.live,a=L.p,h=L.w/2+2/p.S+1;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+      for(let i=Math.max(0,(L._di||0)-8);i+1<a.length;i+=2){const X=a[i],Y=a[i+1];if(X<x0)x0=X;if(X>x1)x1=X;if(Y<y0)y0=Y;if(Y>y1)y1=Y}
+      L._di=a.length;reqDraw(p,{x0:x0-h,y0:y0-h,x1:x1+h,y1:y1+h})}
   });
   const end=e=>{
     if(e.pointerId!==pid)return;e.nb=true;pid=null;
     if(ptype==='pen'){G.pen=Math.max(0,G.pen-1);G.penUpAt=performance.now()}
     if(ptype==='touch')G.touchDraw=null;
-    clearTimeout(holdT);hold0=null;
+    clearTimeout(holdT);hold0=null;clearTimeout(lpT);lp0=null;
+    INK.down=Math.max(0,INK.down-1);INK.last=performance.now();
+    if(drag){drag=null;selDragEnd()}
+    if(S.tool==='eraser'&&ptype!=='mouse')armEraserBack();
     if(p.live){const s=p.live;p.live=null;
       if(!rsnap&&!s.held&&!s.sh&&S.shape==='auto'){const r=recognize(s.p,'auto');if(r){s.p=r.p;s.sh=1}}
-      delete s.held;
+      delete s.held;delete s._di;
       if(s.sh&&s.p.length===4&&Math.hypot(s.p[2]-s.p[0],s.p[3]-s.p[1])<0.5){s.p=[s.p[0],s.p[1]];delete s.sh}
-      p.strokes.push(s);pushUndo({type:'add',p,s});rebuildCache(p);drawInk(p);save()}
+      p.strokes.push(s);pushUndo({type:'add',p,s});cacheAdd(p,s);drawInk(p);save()}
     rsnap=null;
     if(erased&&erased.length){pushUndo({type:'erase',p,list:erased});save()}erased=null;
     if(laserL){laserL.up=performance.now();laserL=null;runLaser()}
@@ -647,6 +685,7 @@ const G={pts:new Map(),all:new Map(),mode:null,pen:0,penUpAt:0,touchDraw:null,ve
   cancelForPen(){ // 筆落下：放棄手掌造成的捲動
     if(!G.pts.size)return;
     if(G.tap&&performance.now()-G.tap.t<500&&G.scroll0){viewer.scrollLeft=G.scroll0.l;viewer.scrollTop=G.scroll0.t}
+    clearTimeout(G.lpT);if(G.mode==='move')selDragEnd();
     if(G.mode==='pinch'){pagesEl.style.transform='';pagesEl.style.willChange=''}
     G.pts.clear();G.mode=null;G.tap=null;stopInertia()}};
 function stopInertia(){if(G.raf)cancelAnimationFrame(G.raf);G.raf=0}
@@ -686,9 +725,12 @@ viewer.addEventListener('pointerdown',e=>{
   e.preventDefault();stopInertia();
   G.pts.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});
   try{viewer.setPointerCapture(e.pointerId)}catch(_){}
-  if(G.pts.size===1){G.mode='pan';G.last=performance.now();G.vel={x:0,y:0};G.scroll0={l:viewer.scrollLeft,t:viewer.scrollTop};
-    G.tap=touch?{t:performance.now(),moved:false,max:1}:null}
-  else if(G.pts.size===2&&G.mode!=='pinch')startPinch();
+  if(G.pts.size===1){const h=selHitClient(e.clientX,e.clientY);
+    if(h){G.mode='move';G.tap=null;selDragStart(h.x,h.y);return}
+    G.mode='pan';G.last=performance.now();G.vel={x:0,y:0};G.scroll0={l:viewer.scrollLeft,t:viewer.scrollTop};
+    G.tap=touch?{t:performance.now(),moved:false,max:1}:null;
+    clearTimeout(G.lpT);const pid0=e.pointerId;G.lpT=setTimeout(()=>vLongPress(pid0),LP_MS)}
+  else{clearTimeout(G.lpT);if(G.mode==='move'){selDragEnd();G.mode=null}if(G.pts.size===2&&G.mode!=='pinch')startPinch()}
   if(G.tap)G.tap.max=Math.max(G.tap.max,G.pts.size);
 });
 viewer.addEventListener('pointermove',e=>{
@@ -697,6 +739,7 @@ viewer.addEventListener('pointermove',e=>{
   const nx=e.clientX,ny=e.clientY,dx=nx-q.x,dy=ny-q.y;
   if(G.tap&&Math.hypot(nx-q.sx,ny-q.sy)>10)G.tap.moved=true;
   q.x=nx;q.y=ny;
+  if(G.mode==='move'){if(SEL){const p=SEL.p,r=p.ink.getBoundingClientRect();selDragMove((nx-r.left)/p.S,(ny-r.top)/p.S)}return}
   if(G.mode==='pan'&&G.pts.size===1){viewer.scrollLeft-=dx;viewer.scrollTop-=dy;
     const now=performance.now(),dt=Math.max(1,now-G.last);G.last=now;
     G.vel={x:G.vel.x*.25+dx/dt*.75,y:G.vel.y*.25+dy/dt*.75}}
@@ -705,12 +748,19 @@ viewer.addEventListener('pointermove',e=>{
 const vEnd=e=>{
   G.all.delete(e.pointerId);
   if(!G.pts.has(e.pointerId))return;G.pts.delete(e.pointerId);
+  if(!G.pts.size)clearTimeout(G.lpT);
+  if(G.mode==='move'){if(!G.pts.size){selDragEnd();G.mode=null}return}
   if(G.mode==='pinch'&&G.pts.size<2){endPinch();
     if(G.pts.size===1){G.mode='pan';G.last=performance.now();G.vel={x:0,y:0};const r=[...G.pts.values()][0]}else G.mode=null}
   else if(G.pts.size===0){if(G.mode==='pan'&&e.type==='pointerup'&&performance.now()-G.last<90)startInertia();G.mode=null}
   if(G.pts.size===0&&G.tap){const t=G.tap;G.tap=null;
-    if(!t.moved&&performance.now()-t.t<350){if(t.max===2){undo();toast('↶ 復原',900)}else if(t.max>=3){redo();toast('↷ 重做',900)}}}
+    if(!t.moved&&performance.now()-t.t<350){if(t.max===2){undo();toast('↶ 復原',900)}else if(t.max>=3){redo();toast('↷ 重做',900)}else if(SEL)clearSel()}}
 };
+function vLongPress(id){const q=G.pts.get(id);if(!q||G.pts.size!==1||G.mode!=='pan'||Math.hypot(q.x-q.sx,q.y-q.sy)>10)return;
+  stopInertia();if(G.scroll0){viewer.scrollLeft=G.scroll0.l;viewer.scrollTop=G.scroll0.t}
+  for(const p of S.pages){if(!p.active)continue;const r=p.ink.getBoundingClientRect();
+    if(q.x<r.left||q.x>r.right||q.y<r.top||q.y>r.bottom)continue;const x=(q.x-r.left)/p.S,y=(q.y-r.top)/p.S,L=clusterAt(p,x,y);if(!L)return;
+    clearSel();selectStrokes(p,L);G.mode='move';G.tap=null;selDragStart(x,y);try{navigator.vibrate&&navigator.vibrate(15)}catch(_){}return}}
 viewer.addEventListener('pointerup',vEnd);viewer.addEventListener('pointercancel',vEnd);
 // 擋掉 Safari 的整頁縮放與長按選單
 ['gesturestart','gesturechange','gestureend'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
@@ -721,7 +771,45 @@ viewer.addEventListener('wheel',e=>{if(e.ctrlKey&&S.pages.length){e.preventDefau
 function r1(v){return Math.round(v*10)/10}
 function eraseAt(p,x,y,list){const r=10/p.S;let ch=false;
   for(let i=p.strokes.length-1;i>=0;i--){const s=p.strokes[i];if(hitStroke(s,x,y,r)){list.push({s,i});p.strokes.splice(i,1);ch=true}}
-  if(ch){rebuildCache(p);drawInk(p)}}
+  if(ch){p._rb=1;reqDraw(p)}}
+function armEraserBack(){clearTimeout(eraT);const ms=+(localStorage.getItem('nb-era')??1500);if(!ms)return;
+  eraT=setTimeout(()=>{if(S.tool==='eraser'&&G.pen===0&&INK.down===0){setTool(S.prevDraw||'pen');toast(S.prevDraw==='hl'?'🖍️ 已自動切回螢光筆':'✏️ 已自動切回筆',1200)}},ms)}
+
+/* ---------- 長按選取、拖曳移動 ---------- */
+const LP_MS=450;let selBar=null;
+function sBox(s){const a=s.p,h=s.w/2;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(let i=0;i+1<a.length;i+=2){const x=a[i],y=a[i+1];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}return{x0:x0-h,y0:y0-h,x1:x1+h,y1:y1+h}}
+function clusterAt(p,x,y){const r=8/p.S;let seed=p.strokes.filter(s=>hitStroke(s,x,y,r));if(!seed.length)return null;
+  const hl=seed.every(s=>s.t==='hl');if(!hl)seed=seed.filter(s=>s.t!=='hl');
+  const g=10/p.S,cand=p.strokes.filter(s=>(s.t==='hl')===hl&&!seed.includes(s)).map(s=>({s,b:sBox(s)})),boxes=seed.map(sBox),out=seed.slice();
+  let grew=true;while(grew&&cand.length){grew=false;for(let i=cand.length-1;i>=0;i--){const b=cand[i].b;
+    if(boxes.some(o=>b.x0<o.x1+g&&b.x1>o.x0-g&&b.y0<o.y1+g&&b.y1>o.y0-g)){out.push(cand[i].s);boxes.push(b);cand.splice(i,1);grew=true}}}
+  return out}
+function selBox(){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;SEL.list.forEach(s=>{const b=sBox(s);x0=Math.min(x0,b.x0);y0=Math.min(y0,b.y0);x1=Math.max(x1,b.x1);y1=Math.max(y1,b.y1)});return{x0:x0-4,y0:y0-4,x1:x1+4,y1:y1+4}}
+function selectStrokes(p,L){SEL={p,list:L,dx:0,dy:0};p.selSet=new Set(L);SEL.box=selBox();rebuildCache(p);drawInk(p);showSelBar();
+  if(!localStorage.getItem('nb-seltip')){try{localStorage.setItem('nb-seltip','1')}catch(_){}toast('已選取：按住拖曳可移動，點空白處取消',3200)}}
+function inSel(x,y){const b=SEL.box;return x>=b.x0+SEL.dx-6&&x<=b.x1+SEL.dx+6&&y>=b.y0+SEL.dy-6&&y<=b.y1+SEL.dy+6}
+function selHitClient(cx,cy){if(!SEL||!SEL.p.active)return null;const p=SEL.p,r=p.ink.getBoundingClientRect(),x=(cx-r.left)/p.S,y=(cy-r.top)/p.S;return inSel(x,y)?{x,y}:null}
+function moveStroke(s,dx,dy){const a=s.p;for(let i=0;i+1<a.length;i+=2){a[i]=r1(a[i]+dx);a[i+1]=r1(a[i+1]+dy)}}
+function selDragStart(x,y){SEL.ox=x-SEL.dx;SEL.oy=y-SEL.dy;hideSelBar()}
+function selDragMove(x,y){if(!SEL)return;SEL.dx=r1(x-SEL.ox);SEL.dy=r1(y-SEL.oy);reqDraw(SEL.p)}
+function selDragEnd(){if(!SEL)return;const {p,list,dx,dy}=SEL;if(dx||dy){list.forEach(s=>moveStroke(s,dx,dy));pushUndo({type:'move',p,list,dx,dy});save()}
+  SEL.dx=SEL.dy=0;SEL.box=selBox();drawInk(p);showSelBar()}
+function clearSel(){if(!SEL)return;const p=SEL.p;SEL=null;p.selSet=null;hideSelBar();rebuildCache(p);drawInk(p)}
+function drawSel(ctx,p){ctx.save();ctx.translate(SEL.dx,SEL.dy);
+  SEL.list.filter(s=>s.t==='hl').forEach(s=>drawStroke(ctx,s));SEL.list.filter(s=>s.t!=='hl').forEach(s=>drawStroke(ctx,s));
+  const b=SEL.box;ctx.setLineDash([6/p.S,4/p.S]);ctx.lineWidth=1.5/p.S;ctx.strokeStyle='#2563eb';ctx.strokeRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0);ctx.restore()}
+function showSelBar(){if(!SEL)return;
+  if(!selBar){selBar=document.createElement('div');selBar.className='selbar';
+    selBar.innerHTML='<button data-a="del">🗑 刪除</button><button data-a="dup">⧉ 複製</button><button data-a="ok">✓ 完成</button>';
+    selBar.addEventListener('pointerdown',e=>e.stopPropagation());
+    selBar.onclick=e=>{const b=e.target.closest('button');if(!b||!SEL)return;const a=b.dataset.a;if(a==='del')selDelete();else if(a==='dup')selDup();else clearSel()}}
+  const p=SEL.p,b=SEL.box;if(selBar.parentNode!==p.el)p.el.appendChild(selBar);
+  selBar.style.left=((b.x0+b.x1)/2*p.S)+'px';selBar.style.top=Math.max(48,b.y0*p.S)+'px';selBar.style.display='flex'}
+function hideSelBar(){if(selBar)selBar.style.display='none'}
+function selDelete(){const p=SEL.p,set=p.selSet,list=[];for(let i=p.strokes.length-1;i>=0;i--)if(set.has(p.strokes[i])){list.push({s:p.strokes[i],i});p.strokes.splice(i,1)}
+  SEL=null;p.selSet=null;hideSelBar();pushUndo({type:'erase',p,list});rebuildCache(p);drawInk(p);save()}
+function selDup(){const p=SEL.p,L=SEL.list.map(s=>{const n=JSON.parse(JSON.stringify(s));moveStroke(n,16,16);return n});
+  clearSel();L.forEach(s=>p.strokes.push(s));pushUndo({type:'addm',p,list:L});save();selectStrokes(p,L)}
 
 /* ---------- undo / redo ---------- */
 function pushUndo(a){S.undo.push(a);if(S.undo.length>300)S.undo.shift();S.redo=[]}
@@ -729,11 +817,13 @@ function applyInverse(a,dir){const p=a.p;
   if(a.type==='add'){if(dir<0)p.strokes.splice(p.strokes.lastIndexOf(a.s),1);else p.strokes.push(a.s)}
   else if(a.type==='erase'){if(dir<0)[...a.list].reverse().forEach(o=>p.strokes.splice(o.i,0,o.s));else a.list.forEach(o=>p.strokes.splice(p.strokes.indexOf(o.s),1))}
   else if(a.type==='clear'){p.strokes=dir<0?a.old.slice():[]}
+  else if(a.type==='move'){a.list.forEach(s=>moveStroke(s,a.dx*dir,a.dy*dir))}
+  else if(a.type==='addm'){if(dir<0)a.list.forEach(s=>{const i=p.strokes.lastIndexOf(s);if(i>=0)p.strokes.splice(i,1)});else a.list.forEach(s=>p.strokes.push(s))}
   rebuildCache(p);drawInk(p);save()}
-function undo(){const a=S.undo.pop();if(!a)return;applyInverse(a,-1);S.redo.push(a)}
-function redo(){const a=S.redo.pop();if(!a)return;applyInverse(a,1);S.undo.push(a)}
+function undo(){clearSel();const a=S.undo.pop();if(!a)return;applyInverse(a,-1);S.redo.push(a)}
+function redo(){clearSel();const a=S.redo.pop();if(!a)return;applyInverse(a,1);S.undo.push(a)}
 $('#bUndo').onclick=undo;$('#bRedo').onclick=redo;
-$('#bClear').onclick=()=>{const p=S.pages[S.cur];if(!p||!p.strokes.length)return;if(!confirm(`清除第 ${S.cur+1} 頁的所有筆跡？（可用復原找回）`))return;
+$('#bClear').onclick=()=>{clearSel();const p=S.pages[S.cur];if(!p||!p.strokes.length)return;if(!confirm(`清除第 ${S.cur+1} 頁的所有筆跡？（可用復原找回）`))return;
   pushUndo({type:'clear',p,old:p.strokes.slice()});p.strokes=[];rebuildCache(p);drawInk(p);save()};
 
 /* ---------- navigation / zoom ---------- */
@@ -757,7 +847,7 @@ $('#bAdd').onclick=()=>{
   const ref=S.pages[S.cur];S.pages.splice(S.cur+1,0,{kind:'blank',w:ref.w,h:ref.h,strokes:[]});
   const c=S.cur+1;S.undo=[];S.redo=[];buildPages();save();setTimeout(()=>goPage(c),50);toast('已插入空白頁');
 };
-$('#bStylus').onclick=()=>{S.touchMode={auto:'scroll',scroll:'draw',draw:'auto'}[S.touchMode];updateTouchBtn();
+$('#bStylus').onclick=()=>{S.touchMode={auto:'scroll',scroll:'draw',draw:'auto'}[S.touchMode];try{localStorage.setItem('nb-touch',S.touchMode)}catch(_){}updateTouchBtn();
   toast({auto:'自動：偵測到觸控筆後，手指自動改為捲動',scroll:'手指只用來捲動／縮放，只有觸控筆能書寫',draw:'手指也能書寫（雙指仍可捲動縮放）'}[S.touchMode],3000)};
 $('#bFs').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.()};
 document.addEventListener('fullscreenchange',()=>document.body.classList.toggle('fs',!!document.fullscreenElement));
@@ -913,11 +1003,16 @@ async function fetchSrc(key,src){const files=[];
   const rec={key,files};await DB.put('files',rec);return rec}
 async function cloudDelete(d){if(!d.remote||!d.remote.id||!accessToken)return;
   for(const id of[d.remote.id,...(d.remote.src||[]).map(x=>x.id)]){try{await gapiFetch(`${DAPI}/${id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({trashed:true})})}catch(e){}}}
-function schedulePush(key){if(!syncOn)return;pushQ.add(key);clearTimeout(pushT);pushT=setTimeout(runPush,3000)}
-async function runPush(){if(syncing||!pushQ.size)return;
+// 自動同步時機：停筆 20 秒後；連續書寫最多每 3 分鐘一次（仍等停筆空檔）；換分頁／回首頁／切到背景時立即
+const PUSH_IDLE=20000,PUSH_MAX=180000;let pushFirst=0;
+function schedulePush(key){if(!syncOn)return;pushQ.add(key);if(!pushFirst)pushFirst=Date.now();clearTimeout(pushT);
+  const d=pushUrgent?1500:Math.max(0,Math.min(PUSH_IDLE,PUSH_MAX-(Date.now()-pushFirst)));pushT=setTimeout(runPush,d)}
+function pushSoon(){pushUrgent=true;if(syncOn&&pushQ.size){clearTimeout(pushT);pushT=setTimeout(runPush,1500)}}
+async function runPush(){if(!pushQ.size)return;if(syncing){clearTimeout(pushT);pushT=setTimeout(runPush,3000);return}
+  if(!document.hidden&&inkBusy()){clearTimeout(pushT);pushT=setTimeout(runPush,2500);return}
   if(!(accessToken&&Date.now()<tokenExp)){setSync('err','Google 連線已過期，點一下重新連線並同步');return}
   syncing=true;setSync('busy');const keys=[...pushQ];pushQ.clear();
-  try{for(const k of keys)await pushDoc(k);setSync('ok','已同步：'+new Date().toLocaleTimeString('zh-TW'))}
+  try{for(const k of keys)await pushDoc(k);pushFirst=0;pushUrgent=false;setSync('ok','已同步：'+new Date().toLocaleTimeString('zh-TW'))}
   catch(e){console.error(e);keys.forEach(k=>pushQ.add(k));setSync('err',e.message==='auth'?'Google 連線已過期，點一下重新連線':'同步失敗，點一下重試')}
   syncing=false}
 async function syncAll(manual){
@@ -945,9 +1040,9 @@ async function syncClick(){
   syncAll(true)}
 $('#bSync').onclick=syncClick;$('#wSync').onclick=syncClick;
 // 設定視窗：同步開關
-{const o=openSettings;openSettings=function(){o();$('#cfgSync').checked=syncOn};
+{const o=openSettings;openSettings=function(){o();$('#cfgSync').checked=syncOn;$('#cfgEra').value=localStorage.getItem('nb-era')??'1500'};
  $('#bSet').onclick=openSettings;
- const sv=$('#cfgSave').onclick;$('#cfgSave').onclick=()=>{const want=$('#cfgSync').checked;sv();
+ const sv=$('#cfgSave').onclick;$('#cfgSave').onclick=()=>{const want=$('#cfgSync').checked;try{localStorage.setItem('nb-era',$('#cfgEra').value)}catch(_){}sv();
    if(want!==syncOn){syncOn=want;localStorage.setItem('nb-sync',want?'1':'0');if(want)toast('已開啟同步，按「☁️ 同步」連線 Google');else setSync()}}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&syncOn&&pushQ.size){clearTimeout(pushT);runPush()}});
 if(syncOn){setSync(accessToken&&Date.now()<tokenExp?null:'err','點一下連線 Google 並同步');
