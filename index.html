@@ -152,14 +152,27 @@ body.pres #bar,body.pres #tabs{display:none!important}
 body.pres #viewer{top:0!important;background:#000}
 body.pres #pages{padding:0;gap:6px}
 body.pres .page{box-shadow:none}body.pres .page .num{display:none}
-#pbar{position:fixed;z-index:30;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);display:none;align-items:center;gap:2px;padding:4px 6px;background:rgba(17,24,39,.78);border-radius:26px;box-shadow:0 4px 16px rgba(0,0,0,.3);touch-action:none}
+#pbar{position:fixed;z-index:30;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);display:none;align-items:center;gap:2px;padding:4px 6px;background:rgba(17,24,39,.82);border-radius:26px;box-shadow:0 4px 16px rgba(0,0,0,.3);touch-action:none;max-width:96vw;overflow-x:auto;scrollbar-width:none}
+#pbar::-webkit-scrollbar{display:none}
 body.pres #pbar{display:flex}
-#pbar button{color:#fff;height:44px;min-width:44px;font-size:19px;border-radius:22px}
+#pbar button{color:#fff;height:42px;min-width:40px;padding:0 8px;font-size:18px;border-radius:21px;flex:none}
 #pbar button.on{background:rgba(255,255,255,.25);border-color:transparent;color:#fff}
-#pbar #pPage{color:#fff;font-size:14px;min-width:58px;text-align:center}
-#pbar .sep{width:1px;height:26px;background:rgba(255,255,255,.25);margin:0 4px}
+#pbar #pPage{color:#fff;font-size:14px;min-width:52px;text-align:center;flex:none}
+#pbar .sep{width:1px;height:24px;background:rgba(255,255,255,.25);margin:0 3px;flex:none}
 #pbar.mini>:not(#pMini){display:none}
 #pbar.mini{opacity:.55}
+#pColor{position:relative}
+#pColDot{display:block;width:20px;height:20px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+#pPop{position:fixed;z-index:31;left:50%;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 58px);transform:translateX(-50%);display:none;flex-direction:column;gap:8px;padding:10px 12px;background:rgba(17,24,39,.92);backdrop-filter:blur(8px);border-radius:18px;box-shadow:0 8px 28px rgba(0,0,0,.38);max-width:94vw}
+body.pres #pPop.open{display:flex}
+#pPop .prow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center}
+#pPop .plbl{color:#9ca3af;font-size:12px;margin-right:2px}
+#pPop .sw{width:26px;height:26px;min-width:26px;border-radius:50%;padding:0;border:2px solid rgba(255,255,255,.8);box-shadow:none}
+#pPop .sw.on{box-shadow:0 0 0 2px #60a5fa,0 0 0 4px #fff}
+#pPop .wd{height:34px;min-width:36px;border-radius:10px;border:1px solid rgba(255,255,255,.2);padding:0 8px}
+#pPop .wd i{background:#fff}
+#pPop .wd.on{background:rgba(255,255,255,.25);border-color:#fff}
+#pPop input[type=color]{width:28px;height:28px;border-radius:50%;overflow:hidden}
 .credit{margin-top:26px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:#6b7280;text-align:center}
 .credit b{color:#374151}
 </style>
@@ -210,11 +223,14 @@ body.pres #pbar{display:flex}
 </div>
 
 <div id="tabs"></div>
+<div id="pPop"></div>
 <div id="pbar">
   <button data-tool="pen" title="筆">✏️</button><button data-tool="hl" title="螢光筆">🖍️</button><button data-tool="eraser" title="橡皮擦">🧽</button><button data-tool="laser" title="雷射筆">🔴</button>
+  <button id="pColor" title="顏色與筆觸粗細"><i id="pColDot"></i></button>
+  <button id="pRuler" title="直尺 (R)">📏</button>
   <span class="sep"></span><button id="pUndo" title="復原">↶</button>
   <span class="sep"></span><button id="pPrev" title="上一頁">◀</button><span id="pPage">–</span><button id="pNext" title="下一頁">▶</button>
-  <span class="sep"></span><button id="pFit" title="切換：整頁顯示／寬度滿版">⤢</button><button id="pMini" title="收合工具列">⌄</button><button id="pExit" title="離開投影模式 (Esc)">✕</button>
+  <span class="sep"></span><button id="pZoomOut" title="縮小">－</button><button id="pZoomIn" title="放大">＋</button><button id="pFit" title="切換：整頁顯示／寬度滿版">⤢</button><button id="pMini" title="收合工具列">⌄</button><button id="pExit" title="離開投影模式 (Esc)">✕</button>
 </div>
 <div id="viewer">
   <div id="welcome">
@@ -329,12 +345,35 @@ function buildColors(){
   ci.oninput=()=>{if(S.tool==='hl')S.hlColor=ci.value;else if(S.tool==='laser')S.laserColor=ci.value;else S.color=ci.value};
   ci.onchange=()=>setColor(ci.value);
   w.append(ci,document.createTextNode('調色'));g.appendChild(w);
+  buildPresStyle();
 }
 try{const k=JSON.parse(localStorage.getItem('nb-colors')||'null');if(k){S.color=k.c||S.color;S.hlColor=k.h||S.hlColor;S.laserColor=k.l||S.laserColor}}catch(e){}
 function buildWidths(){
   const g=$('#widths');g.innerHTML='';
   WIDTHS.forEach(w=>{const b=document.createElement('button');b.className='wd'+(w===S.width?' on':'');
     b.innerHTML=`<i style="height:${Math.max(1,w*1.4)}px"></i>`;b.title='粗細 '+w;b.onclick=()=>{S.width=w;try{localStorage.setItem('nb-width',w)}catch(_){}buildWidths()};g.appendChild(b)});
+  buildPresStyle();
+}
+function buildPresStyle(){
+  const dot=$('#pColDot'),pop=$('#pPop');if(!dot||!pop)return;
+  const cur=curColor();dot.style.background=S.tool==='eraser'?'transparent':cur;
+  pop.innerHTML='';
+  if(S.tool!=='eraser'){
+    const r1=document.createElement('div');r1.className='prow';
+    const list=S.tool==='hl'?HL_COLORS:S.tool==='laser'?LASER_COLORS:COLORS;
+    list.forEach(c=>{const b=document.createElement('button');b.className='sw'+(c.toLowerCase()===cur.toLowerCase()?' on':'');
+      b.style.background=c;b.title=c;b.onclick=()=>{setColor(c);pop.classList.remove('open')};r1.appendChild(b)});
+    const ci=document.createElement('input');ci.type='color';ci.title='自訂顏色';ci.value=/^#[0-9a-f]{6}$/i.test(cur)?cur:'#000000';
+    ci.oninput=()=>{if(S.tool==='hl')S.hlColor=ci.value;else if(S.tool==='laser')S.laserColor=ci.value;else S.color=ci.value;dot.style.background=ci.value};
+    ci.onchange=()=>{setColor(ci.value);pop.classList.remove('open')};
+    r1.appendChild(ci);pop.appendChild(r1);
+  }
+  const r2=document.createElement('div');r2.className='prow';
+  const lbl=document.createElement('span');lbl.className='plbl';lbl.textContent='粗細';r2.appendChild(lbl);
+  WIDTHS.forEach(w=>{const b=document.createElement('button');b.className='wd'+(w===S.width?' on':'');
+    b.innerHTML=`<i style="height:${Math.max(1.5,w*1.5)}px"></i>`;b.title='粗細 '+w;
+    b.onclick=()=>{S.width=w;try{localStorage.setItem('nb-width',w)}catch(_){}buildWidths();pop.classList.remove('open')};r2.appendChild(b)});
+  pop.appendChild(r2);
 }
 function setTool(t){S.tool=t;if(t==='pen'||t==='hl')S.prevDraw=t;if(t!=='eraser')clearTimeout(eraT);document.body.classList.remove('hand','pen','hl','eraser','laser');document.body.classList.add(t);
   document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===t));buildColors()}
@@ -389,7 +428,7 @@ async function openFiles(files,key,keepFiles){
   busy(false);
 }
 function loadImg(f){return new Promise((res,rej)=>{const img=new Image();img.onload=()=>res(img);img.onerror=rej;img.src=URL.createObjectURL(f)})}
-function openBlank(){resetDoc();S.pages.push({kind:'blank',w:595,h:842,strokes:[]});S.srcFiles=[];
+function openBlank(){resetDoc();S.pages.push({kind:'blank',w:960,h:540,strokes:[]});S.srcFiles=[];
   const d=new Date();S.title=`空白白板 ${d.getMonth()+1}/${d.getDate()} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
   S.key='blank:'+d.toISOString();showDoc();saveNow(true)}
 function resetDoc(){flushSave();SEL=null;INK.down=0;S.pages=[];S.srcFiles=[];S.pdf=null;S.pdfBytes=null;S.images=[];S.undo=[];S.redo=[];S.cur=0;S.zoom=1;$('#bZoomFit').textContent='100%'}
@@ -727,9 +766,11 @@ function startInertia(){let vx=G.vel.x,vy=G.vel.y,last=performance.now();if(Math
     const k=Math.pow(0.9965,dt);vx*=k;vy*=k;G.raf=Math.hypot(vx,vy)>0.03?requestAnimationFrame(step):0};
   G.raf=requestAnimationFrame(step)}
 function twoPts(){const a=[...G.pts.values()];return{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.max(1,Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y))}}
+let pzRenderT=0;
+function schedulePinchRerender(){clearTimeout(pzRenderT);pzRenderT=setTimeout(()=>{if(!G.pz&&S.pages.length)layout()},220)}
 function startPinch(){
   if(!S.pages.length){G.mode='none';return}
-  G.mode='pinch';stopInertia();viewer.scrollTo({top:viewer.scrollTop,left:viewer.scrollLeft,behavior:'auto'});const m=twoPts(),r=viewer.getBoundingClientRect();
+  clearTimeout(pzRenderT);G.mode='pinch';G.tap=null;stopInertia();viewer.scrollTo({top:viewer.scrollTop,left:viewer.scrollLeft,behavior:'auto'});const m=twoPts(),r=viewer.getBoundingClientRect();
   const cx=viewer.scrollLeft+m.x-r.left,cy=viewer.scrollTop+m.y-r.top;
   G.pz={m0:m,z0:S.zoom,cx,cy,r,f:1,dx:0,dy:0};
   pagesEl.style.transformOrigin=`${cx-pagesEl.offsetLeft}px ${cy-pagesEl.offsetTop}px`;pagesEl.style.willChange='transform';
@@ -738,13 +779,18 @@ function updatePinch(){const z=G.pz,m=twoPts();if(G.tap&&Math.abs(m.d-z.m0.d)>12
   z.f=Math.max(.4/z.z0,Math.min(4/z.z0,m.d/z.m0.d));z.dx=m.x-z.m0.x;z.dy=m.y-z.m0.y;
   pagesEl.style.transform=`translate(${z.dx}px,${z.dy}px) scale(${z.f})`}
 function endPinch(){const z=G.pz;G.pz=null;pagesEl.style.transform='';pagesEl.style.willChange='';if(!z)return;
-  if(Math.abs(z.f-1)<0.03){viewer.scrollLeft-=z.dx;viewer.scrollTop-=z.dy;return}
+  if(Math.abs(z.f-1)<0.005){viewer.scrollLeft-=z.dx;viewer.scrollTop-=z.dy;return}
   let pg=S.pages[0];for(const q of S.pages)if(q.el.offsetTop<=z.cy)pg=q;
   const fx=(z.cx-pg.el.offsetLeft)/pg.el.offsetWidth,fy=(z.cy-pg.el.offsetTop)/pg.el.offsetHeight;
-  S.zoom=z.z0*z.f;$('#bZoomFit').textContent=Math.round(S.zoom*100)+'%';layout();
+  S.zoom=Math.max(.4,Math.min(4,z.z0*z.f));$('#bZoomFit').textContent=Math.round(S.zoom*100)+'%';
+  const tw=baseWidth()*S.zoom;
+  S.pages.forEach(p=>{p.S=tw/p.w;p.el.style.width=Math.round(p.w*p.S)+'px';p.el.style.height=Math.round(p.h*p.S)+'px'});
   viewer.scrollLeft=pg.el.offsetLeft+fx*pg.el.offsetWidth-(z.m0.x+z.dx-z.r.left);
   viewer.scrollTop=pg.el.offsetTop+fy*pg.el.offsetHeight-(z.m0.y+z.dy-z.r.top);
+  schedulePinchRerender();
 }
+['gesturestart','gesturechange','gestureend'].forEach(ev=>viewer.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
+window.addEventListener('blur',()=>{G.pts.clear();G.all.clear();if(G.mode==='pinch'){pagesEl.style.transform='';pagesEl.style.willChange=''}G.mode=null;G.pz=null});
 viewer.addEventListener('pointerdown',e=>{
   if(e.pointerType==='touch')G.all.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(e.nb||e.target.closest('#welcome'))return;
@@ -914,14 +960,19 @@ function enterPres(){if(PRES.on)return;if(!S.pages.length){toast('先開啟講�
   const d=document.documentElement;try{const r=(d.requestFullscreen||d.webkitRequestFullscreen)?.call(d);r&&r.catch&&r.catch(()=>{})}catch(_){}
   S.zoom=1;$('#bZoomFit').textContent='100%';layout();setTimeout(()=>{layout();goPage(cur)},60);
   if(!localStorage.getItem('nb-prestip')){try{localStorage.setItem('nb-prestip','1')}catch(_){}toast('投影模式：下方小工具列可換筆、翻頁；⤢ 切換整頁／寬度滿版，✕ 離開',4000)}}
-function exitPres(){if(!PRES.on)return;const cur=S.cur;PRES.on=false;document.body.classList.remove('pres');$('#pbar').classList.remove('mini');
+function exitPres(){if(!PRES.on)return;const cur=S.cur;PRES.on=false;document.body.classList.remove('pres');$('#pbar').classList.remove('mini');$('#pPop').classList.remove('open');
   if(fsEl()){try{(document.exitFullscreen||document.webkitExitFullscreen)?.call(document)}catch(_){}}
   S.zoom=PRES.z;$('#bZoomFit').textContent=Math.round(S.zoom*100)+'%';layout();setTimeout(()=>goPage(cur),60)}
 $('#bFs').onclick=enterPres;$('#pExit').onclick=exitPres;
 $('#pPrev').onclick=()=>goPage(S.cur-1);$('#pNext').onclick=()=>goPage(S.cur+1);$('#pUndo').onclick=undo;
+$('#pRuler').onclick=toggleRuler;
+$('#pZoomOut').onclick=()=>setZoom(S.zoom/1.2);$('#pZoomIn').onclick=()=>setZoom(S.zoom*1.2);
+$('#pColor').onclick=e=>{e.stopPropagation();buildPresStyle();$('#pPop').classList.toggle('open')};
+$('#pPop').addEventListener('pointerdown',e=>e.stopPropagation());
+window.addEventListener('pointerdown',e=>{if($('#pPop').classList.contains('open')&&!e.target.closest('#pPop,#pColor'))$('#pPop').classList.remove('open')});
 $('#pFit').onclick=()=>{PRES.fit=PRES.fit==='page'?'width':'page';try{localStorage.setItem('nb-pfit',PRES.fit)}catch(_){}const c=S.cur;S.zoom=1;$('#bZoomFit').textContent='100%';layout();setTimeout(()=>goPage(c),30);
   toast(PRES.fit==='page'?'整頁顯示：一次看到整頁':'寬度滿版：左右填滿螢幕，上下捲動',1500)};
-$('#pMini').onclick=()=>{const m=$('#pbar').classList.toggle('mini');$('#pMini').textContent=m?'⌃':'⌄'};
+$('#pMini').onclick=()=>{const m=$('#pbar').classList.toggle('mini');$('#pMini').textContent=m?'⌃':'⌄';if(m)$('#pPop').classList.remove('open')};
 $('#pbar').addEventListener('pointerdown',e=>e.stopPropagation());
 const onFs=()=>{document.body.classList.toggle('fs',!!fsEl());if(!fsEl()&&PRES.on&&PRES.wasFs)exitPres();PRES.wasFs=!!fsEl()};
 document.addEventListener('fullscreenchange',onFs);document.addEventListener('webkitfullscreenchange',onFs);
@@ -1142,7 +1193,7 @@ function drawRuler(){const el=$('#ruler');el.style.width=RU.L+'px';el.style.heig
   el.style.transform=`translate(${RU.cx}px,${RU.cy}px) rotate(${RU.a}rad)`;
   const d=((Math.round(RU.a*180/Math.PI)%180)+180)%180;$('#rAng').textContent=d+'°'}
 function toggleRuler(){RU.on=!RU.on;if(RU.on&&!RU.init){RU.init=true;RU.cx=innerWidth/2;RU.cy=innerHeight*0.55;RU.a=0}
-  document.body.classList.toggle('ruler',RU.on);$('#bRuler').classList.toggle('on',RU.on);if(RU.on){drawRuler();toast('📏 單指拖曳、雙指旋轉、點兩下回到水平；用筆沿著邊緣畫直線',3500)}}
+  document.body.classList.toggle('ruler',RU.on);$('#bRuler').classList.toggle('on',RU.on);$('#pRuler').classList.toggle('on',RU.on);if(RU.on){drawRuler();toast('📏 單指拖曳、雙指旋轉、點兩下回到水平；用筆沿著邊緣畫直線',3500)}}
 $('#bRuler').onclick=toggleRuler;
 function ruBase(){RU.base={cx:RU.cx,cy:RU.cy,a:RU.a,pts:[...RU.pts.values()].map(o=>({...o}))}}
 function ruUpdate(){const b=RU.base,cur=[...RU.pts.values()];if(!b||!cur.length||cur.length!==b.pts.length)return;
