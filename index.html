@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -99,6 +99,7 @@ body.ruler #ruler{display:block}
 #title{font-weight:700;font-size:15px;max-width:220px;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
 #pageInfo{font-size:14px;min-width:70px;text-align:center}
 input[type=color]{width:32px;height:32px;border:none;background:none;padding:0;cursor:pointer}
+html,body{touch-action:manipulation}
 #viewer{position:fixed;top:58px;left:0;right:0;bottom:0;overflow:auto;touch-action:none}
 body.hasTabs #viewer{top:102px}
 #tabs{position:fixed;top:58px;left:0;right:0;height:44px;background:#f4f6fa;border-bottom:1px solid var(--line);display:none;align-items:flex-end;gap:4px;padding:0 8px;z-index:19;overflow-x:auto;white-space:nowrap;scrollbar-width:none;touch-action:pan-x}
@@ -145,6 +146,19 @@ dialog ol{padding-left:20px;margin:6px 0}
 dialog code{background:#f1f4f9;padding:1px 5px;border-radius:4px}
 .hint{color:#6b7280;font-size:13px}
 body.fs #bar{opacity:.92}
+/* 投影模式：隱藏工具列，頁面滿版 */
+body.pres #bar,body.pres #tabs{display:none!important}
+body.pres #viewer{top:0!important;background:#000}
+body.pres #pages{padding:0;gap:6px}
+body.pres .page{box-shadow:none}body.pres .page .num{display:none}
+#pbar{position:fixed;z-index:30;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);display:none;align-items:center;gap:2px;padding:4px 6px;background:rgba(17,24,39,.78);border-radius:26px;box-shadow:0 4px 16px rgba(0,0,0,.3);touch-action:none}
+body.pres #pbar{display:flex}
+#pbar button{color:#fff;height:44px;min-width:44px;font-size:19px;border-radius:22px}
+#pbar button.on{background:rgba(255,255,255,.25);border-color:transparent;color:#fff}
+#pbar #pPage{color:#fff;font-size:14px;min-width:58px;text-align:center}
+#pbar .sep{width:1px;height:26px;background:rgba(255,255,255,.25);margin:0 4px}
+#pbar.mini>:not(#pMini){display:none}
+#pbar.mini{opacity:.55}
 .credit{margin-top:26px;padding-top:14px;border-top:1px solid var(--line);font-size:14px;color:#6b7280;text-align:center}
 .credit b{color:#374151}
 </style>
@@ -188,13 +202,19 @@ body.fs #bar{opacity:.92}
   <div class="grp">
     <button id="bStylus" title="切換手指的功能：捲動（預設）／書寫／自動">👆 手指：捲動</button>
     <button id="bSync" title="筆記同步到 Google 雲端硬碟">☁️ 同步</button>
-    <button id="bFs" title="全螢幕上課">⛶</button>
+    <button id="bFs" title="投影模式：隱藏工具列、頁面滿版 (F)">⛶ 投影</button>
     <button id="bExport" class="primary" title="匯出含筆跡的 PDF">⬇ 匯出 PDF</button>
     <button id="bSet" title="Google 雲端硬碟設定">⚙️</button>
   </div>
 </div>
 
 <div id="tabs"></div>
+<div id="pbar">
+  <button data-tool="pen" title="筆">✏️</button><button data-tool="hl" title="螢光筆">🖍️</button><button data-tool="eraser" title="橡皮擦">🧽</button><button data-tool="laser" title="雷射筆">🔴</button>
+  <span class="sep"></span><button id="pUndo" title="復原">↶</button>
+  <span class="sep"></span><button id="pPrev" title="上一頁">◀</button><span id="pPage">–</span><button id="pNext" title="下一頁">▶</button>
+  <span class="sep"></span><button id="pFit" title="切換：整頁顯示／寬度滿版">⤢</button><button id="pMini" title="收合工具列">⌄</button><button id="pExit" title="離開投影模式 (Esc)">✕</button>
+</div>
 <div id="viewer">
   <div id="welcome">
     <h1>📝 課堂白板</h1>
@@ -423,7 +443,7 @@ async function renderRecents(){
     if(del){e.stopPropagation();if(confirm(`刪除「${d.title}」的筆記？${d.remote&&d.remote.id?'\n（雲端硬碟上的備份也會移到垃圾桶）':''}`)){cloudDelete(d);DB.del('docs',d.key);DB.del('files',d.key);try{localStorage.removeItem('nb:'+d.key)}catch(_){}GR.list.forEach(g=>g.tabs=g.tabs.filter(t=>t.key!==d.key));TABS=curGroup().tabs;saveTabs();renderTabs();renderRecents()}return}
     reopen(d.key)});
 }
-function goHome(){pushSoon();flushSave();resetDoc();S.key=null;if(io)io.disconnect();pagesEl.innerHTML='';$('#title').textContent='';document.title='課堂白板';
+function goHome(){if(PRES.on)exitPres();pushSoon();flushSave();resetDoc();S.key=null;if(io)io.disconnect();pagesEl.innerHTML='';$('#title').textContent='';document.title='課堂白板';
   $('#pageInfo').textContent='– / –';$('#welcome').style.display='';viewer.scrollTop=0;renderRecents();renderTabs()}
 $('#bHome').onclick=goHome;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushSave()});
@@ -509,7 +529,10 @@ function buildPages(){
   layout();
   S.pages.forEach(p=>io.observe(p.el));
 }
-function baseWidth(){return Math.min(viewer.clientWidth-28,1100)}
+function baseWidth(){
+  if(document.body.classList.contains('pres')){const vw=viewer.clientWidth,vh=viewer.clientHeight,p=S.pages[S.cur]||S.pages[0];
+    if(PRES.fit==='width'||!p)return vw;return Math.min(vw,vh*p.w/p.h)}
+  return Math.min(viewer.clientWidth-28,1100)}
 function layout(){
   const tw=baseWidth()*S.zoom;
   S.pages.forEach(p=>{p.S=tw/(S.pages[0]?.w||p.w)*(p.w/p.w);p.S=tw/p.w;
@@ -699,12 +722,12 @@ function startInertia(){let vx=G.vel.x,vy=G.vel.y,last=performance.now();if(Math
 function twoPts(){const a=[...G.pts.values()];return{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.max(1,Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y))}}
 function startPinch(){
   if(!S.pages.length){G.mode='none';return}
-  G.mode='pinch';stopInertia();const m=twoPts(),r=viewer.getBoundingClientRect();
+  G.mode='pinch';stopInertia();viewer.scrollTo({top:viewer.scrollTop,left:viewer.scrollLeft,behavior:'auto'});const m=twoPts(),r=viewer.getBoundingClientRect();
   const cx=viewer.scrollLeft+m.x-r.left,cy=viewer.scrollTop+m.y-r.top;
   G.pz={m0:m,z0:S.zoom,cx,cy,r,f:1,dx:0,dy:0};
   pagesEl.style.transformOrigin=`${cx-pagesEl.offsetLeft}px ${cy-pagesEl.offsetTop}px`;pagesEl.style.willChange='transform';
 }
-function updatePinch(){const z=G.pz,m=twoPts();
+function updatePinch(){const z=G.pz,m=twoPts();if(G.tap&&Math.abs(m.d-z.m0.d)>12)G.tap.moved=true;
   z.f=Math.max(.4/z.z0,Math.min(4/z.z0,m.d/z.m0.d));z.dx=m.x-z.m0.x;z.dy=m.y-z.m0.y;
   pagesEl.style.transform=`translate(${z.dx}px,${z.dy}px) scale(${z.f})`}
 function endPinch(){const z=G.pz;G.pz=null;pagesEl.style.transform='';pagesEl.style.willChange='';if(!z)return;
@@ -753,9 +776,9 @@ const vEnd=e=>{
   if(!G.pts.has(e.pointerId))return;G.pts.delete(e.pointerId);
   if(!G.pts.size)clearTimeout(G.lpT);
   if(G.mode==='move'){if(!G.pts.size){selDragEnd();G.mode=null}return}
-  if(G.mode==='pinch'&&G.pts.size<2){endPinch();
+  if(G.mode==='pinch'&&G.pts.size<2){endPinch();G.noFling=performance.now();
     if(G.pts.size===1){G.mode='pan';G.last=performance.now();G.vel={x:0,y:0};const r=[...G.pts.values()][0]}else G.mode=null}
-  else if(G.pts.size===0){if(G.mode==='pan'&&e.type==='pointerup'&&performance.now()-G.last<90)startInertia();G.mode=null}
+  else if(G.pts.size===0){if(G.mode==='pan'&&e.type==='pointerup'&&performance.now()-G.last<90&&!(G.noFling&&performance.now()-G.noFling<600))startInertia();G.mode=null}
   if(G.pts.size===0&&G.tap){const t=G.tap;G.tap=null;
     if(!t.moved&&performance.now()-t.t<350){if(t.max===2){undo();toast('↶ 復原',900)}else if(t.max>=3){redo();toast('↷ 重做',900)}else if(SEL)clearSel()}}
 };
@@ -768,6 +791,7 @@ viewer.addEventListener('pointerup',vEnd);viewer.addEventListener('pointercancel
 // 擋掉 Safari 的整頁縮放與長按選單
 ['gesturestart','gesturechange','gestureend'].forEach(ev=>document.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
 viewer.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
 viewer.addEventListener('contextmenu',e=>e.preventDefault());
 // 觸控板/滑鼠：Ctrl+滾輪縮放
 viewer.addEventListener('wheel',e=>{if(e.ctrlKey&&S.pages.length){e.preventDefault();setZoom(S.zoom*Math.exp(-e.deltaY*0.01))}},{passive:false});
@@ -841,17 +865,34 @@ function updatePageInfo(){
   if(!S.pages.length){$('#pageInfo').textContent='– / –';return}
   const mid=viewer.scrollTop+viewer.clientHeight*0.4;let cur=0;
   S.pages.forEach((p,i)=>{if(p.el.offsetTop<=mid)cur=i});S.cur=cur;
-  $('#pageInfo').textContent=`${cur+1} / ${S.pages.length}`;
+  $('#pageInfo').textContent=`${cur+1} / ${S.pages.length}`;$('#pPage').textContent=`${cur+1} / ${S.pages.length}`;
 }
 viewer.addEventListener('scroll',()=>requestAnimationFrame(updatePageInfo));
-function goPage(i){i=Math.max(0,Math.min(S.pages.length-1,i));const p=S.pages[i];if(p)viewer.scrollTo({top:p.el.offsetTop-12,behavior:'smooth'})}
+function goPage(i){i=Math.max(0,Math.min(S.pages.length-1,i));const p=S.pages[i];if(!p)return;const pr=document.body.classList.contains('pres');
+  viewer.scrollTo({top:pr?Math.max(0,p.el.offsetTop-Math.max(0,(viewer.clientHeight-p.el.offsetHeight)/2)):p.el.offsetTop-12,behavior:pr?'auto':'smooth'})}
 $('#bPrev').onclick=()=>goPage(S.cur-1);$('#bNext').onclick=()=>goPage(S.cur+1);
 $('#pageInfo').onclick=()=>{const n=parseInt(prompt('跳到第幾頁？',S.cur+1));if(n)goPage(n-1)};
-function setZoom(z){if(!S.pages.length)return;const ratio=(viewer.scrollTop+viewer.clientHeight/2)/pagesEl.scrollHeight;
-  S.zoom=Math.max(.4,Math.min(4,z));$('#bZoomFit').textContent=Math.round(S.zoom*100)+'%';layout();
-  viewer.scrollTop=ratio*pagesEl.scrollHeight-viewer.clientHeight/2}
+function setZoom(z){if(!S.pages.length)return;const a=getAnchor();
+  S.zoom=Math.max(.4,Math.min(4,z));$('#bZoomFit').textContent=Math.round(S.zoom*100)+'%';layout();setAnchor(a)}
 $('#bZoomIn').onclick=()=>setZoom(S.zoom*1.25);$('#bZoomOut').onclick=()=>setZoom(S.zoom/1.25);$('#bZoomFit').onclick=()=>setZoom(1);
-let rT;window.addEventListener('resize',()=>{clearTimeout(rT);rT=setTimeout(()=>S.pages.length&&layout(),200)});
+// 以「畫面中央所在頁＋頁內比例」為錨點重新排版，避免頁高改變後跳到別頁
+function getAnchor(){if(!S.pages.length)return null;const cy=viewer.scrollTop+viewer.clientHeight/2,cx=viewer.scrollLeft+viewer.clientWidth/2;
+  let i=0;for(let k=0;k<S.pages.length;k++){if(S.pages[k].el.offsetTop<=cy)i=k;else break}
+  const e=S.pages[i].el;return{i,fy:(cy-e.offsetTop)/Math.max(1,e.offsetHeight),fx:(cx-e.offsetLeft)/Math.max(1,e.offsetWidth)}}
+function setAnchor(a){if(!a||!S.pages[a.i])return;const e=S.pages[a.i].el;
+  viewer.scrollTop=e.offsetTop+a.fy*e.offsetHeight-viewer.clientHeight/2;
+  viewer.scrollLeft=e.offsetLeft+a.fx*e.offsetWidth-viewer.clientWidth/2}
+function relayout(){if(!S.pages.length)return;const a=getAnchor();layout();setAnchor(a)}
+let rT,rA=null,lastVW=0,lastVH=0;
+window.addEventListener('resize',()=>{if(!S.pages.length||G.pz)return;
+  if(!rA)rA=getAnchor();                       // 第一次 resize 時就記下位置（之後捲動高度可能已被改）
+  clearTimeout(rT);rT=setTimeout(()=>{const a=rA;rA=null;if(G.pz)return;
+    const w=viewer.clientWidth,h=viewer.clientHeight,pres=document.body.classList.contains('pres');
+    if(w===lastVW&&(!pres||h===lastVH)){setAnchor(a);return}   // 寬度沒變（如 Safari 工具列伸縮）→ 不必重排
+    lastVW=w;lastVH=h;layout();setAnchor(a)},200)});
+// 瀏覽器本身被放大（iPad 在工具列上捏合）時提醒
+if(window.visualViewport){let vT;visualViewport.addEventListener('resize',()=>{clearTimeout(vT);vT=setTimeout(()=>{
+  if(visualViewport.scale>1.05)toast('瀏覽器整頁被放大了，批註會失準：請雙指捏回原大小，改用 ＋／− 或在頁面上雙指縮放',4000)},400)})}
 $('#bAdd').onclick=()=>{
   if(!S.pages.length){openBlank();return}
   const ref=S.pages[S.cur];S.pages.splice(S.cur+1,0,{kind:'blank',w:ref.w,h:ref.h,strokes:[]});
@@ -859,8 +900,24 @@ $('#bAdd').onclick=()=>{
 };
 $('#bStylus').onclick=()=>{S.touchMode={auto:'scroll',scroll:'draw',draw:'auto'}[S.touchMode];try{localStorage.setItem('nb-touch',S.touchMode)}catch(_){}updateTouchBtn();
   toast({auto:'自動：偵測到觸控筆後，手指自動改為捲動',scroll:'手指只用來捲動／縮放，只有觸控筆能書寫',draw:'手指也能書寫（雙指仍可捲動縮放）'}[S.touchMode],3000)};
-$('#bFs').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.();else document.exitFullscreen?.()};
-document.addEventListener('fullscreenchange',()=>document.body.classList.toggle('fs',!!document.fullscreenElement));
+const PRES={on:false,fit:localStorage.getItem('nb-pfit')||'page',z:1};
+const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+function enterPres(){if(PRES.on)return;if(!S.pages.length){toast('先開啟講義或白板，再進入投影模式');return}
+  const cur=S.cur;PRES.on=true;PRES.z=S.zoom;clearSel();document.body.classList.add('pres');
+  const d=document.documentElement;try{const r=(d.requestFullscreen||d.webkitRequestFullscreen)?.call(d);r&&r.catch&&r.catch(()=>{})}catch(_){}
+  S.zoom=1;$('#bZoomFit').textContent='100%';layout();setTimeout(()=>{layout();goPage(cur)},60);
+  if(!localStorage.getItem('nb-prestip')){try{localStorage.setItem('nb-prestip','1')}catch(_){}toast('投影模式：下方小工具列可換筆、翻頁；⤢ 切換整頁／寬度滿版，✕ 離開',4000)}}
+function exitPres(){if(!PRES.on)return;const cur=S.cur;PRES.on=false;document.body.classList.remove('pres');$('#pbar').classList.remove('mini');
+  if(fsEl()){try{(document.exitFullscreen||document.webkitExitFullscreen)?.call(document)}catch(_){}}
+  S.zoom=PRES.z;$('#bZoomFit').textContent=Math.round(S.zoom*100)+'%';layout();setTimeout(()=>goPage(cur),60)}
+$('#bFs').onclick=enterPres;$('#pExit').onclick=exitPres;
+$('#pPrev').onclick=()=>goPage(S.cur-1);$('#pNext').onclick=()=>goPage(S.cur+1);$('#pUndo').onclick=undo;
+$('#pFit').onclick=()=>{PRES.fit=PRES.fit==='page'?'width':'page';try{localStorage.setItem('nb-pfit',PRES.fit)}catch(_){}const c=S.cur;S.zoom=1;$('#bZoomFit').textContent='100%';layout();setTimeout(()=>goPage(c),30);
+  toast(PRES.fit==='page'?'整頁顯示：一次看到整頁':'寬度滿版：左右填滿螢幕，上下捲動',1500)};
+$('#pMini').onclick=()=>{const m=$('#pbar').classList.toggle('mini');$('#pMini').textContent=m?'⌃':'⌄'};
+$('#pbar').addEventListener('pointerdown',e=>e.stopPropagation());
+const onFs=()=>{document.body.classList.toggle('fs',!!fsEl());if(!fsEl()&&PRES.on&&PRES.wasFs)exitPres();PRES.wasFs=!!fsEl()};
+document.addEventListener('fullscreenchange',onFs);document.addEventListener('webkitfullscreenchange',onFs);
 
 /* ---------- keyboard ---------- */
 let spaceDown=false;
@@ -874,6 +931,8 @@ window.addEventListener('keydown',e=>{
   if(k===' '){spaceDown=true;e.preventDefault()}
   const m={p:'pen',h:'hl',e:'eraser',l:'laser',m:'hand'};if(m[k])setTool(m[k]);
   if(k==='r')toggleRuler();
+  if(k==='f')PRES.on?exitPres():enterPres();
+  if(k==='escape'&&PRES.on)exitPres();
   if(k==='arrowright'||k==='pagedown'){e.preventDefault();goPage(S.cur+1)}
   if(k==='arrowleft'||k==='pageup'){e.preventDefault();goPage(S.cur-1)}
 });
@@ -1082,7 +1141,7 @@ function ruUpdate(){const b=RU.base,cur=[...RU.pts.values()];if(!b||!cur.length|
     const da=a-b.a,rx=b.cx-m0.x,ry=b.cy-m0.y;RU.cx=m1.x+rx*Math.cos(da)-ry*Math.sin(da);RU.cy=m1.y+rx*Math.sin(da)+ry*Math.cos(da);RU.a=a}
   drawRuler()}
 window.addEventListener('pointerdown',e=>{if(!RU.on||e.pointerType==='pen')return;
-  if(e.target.closest&&e.target.closest('#bar,#tabs,dialog,#fdMenu,#scan'))return;
+  if(e.target.closest&&e.target.closest('#bar,#tabs,#pbar,dialog,#fdMenu,#scan'))return;
   if(!RU.pts.size&&!rulerIn(e.clientX,e.clientY))return;if(RU.pts.size>=2)return;
   e.stopPropagation();e.preventDefault();if(!RU.pts.size){RU.down=performance.now();RU.moved=false}
   RU.pts.set(e.pointerId,{x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY});ruBase()},true);
