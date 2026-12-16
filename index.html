@@ -116,6 +116,9 @@ body.hasTabs #tabs{display:flex}
 .page{position:relative;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.12);flex:none}
 .page canvas{position:absolute;left:0;top:0;width:100%;height:100%}
 .page .ink{mix-blend-mode:multiply;touch-action:none}
+body.pinching .page .ink{mix-blend-mode:normal}
+body.pinching .page{box-shadow:none}
+body.pinching .page .num{visibility:hidden}
 .page .num{position:absolute;right:-2px;bottom:-20px;font-size:12px;color:#7a8394}
 body.hand .page .ink{cursor:grab}
 body.pen .page .ink,body.hl .page .ink{cursor:crosshair}
@@ -579,20 +582,46 @@ function baseWidth(){
   if(document.body.classList.contains('pres')){const vw=viewer.clientWidth,vh=viewer.clientHeight,p=S.pages[S.cur]||S.pages[0];
     if(PRES.fit==='width'||!p)return vw;return Math.min(vw,vh*p.w/p.h)}
   return Math.min(viewer.clientWidth-28,1100)}
-function layout(){
+function sizePages(){
   const tw=baseWidth()*S.zoom;
-  S.pages.forEach(p=>{p.S=tw/(S.pages[0]?.w||p.w)*(p.w/p.w);p.S=tw/p.w;
-    p.el.style.width=Math.round(p.w*p.S)+'px';p.el.style.height=Math.round(p.h*p.S)+'px';
-    if(p.active){p.rendered=false;activate(p,true)}});
+  S.pages.forEach(p=>{p.S=tw/p.w;p.el.style.width=Math.round(p.w*p.S)+'px';p.el.style.height=Math.round(p.h*p.S)+'px'});
+}
+function layout(){
+  sizePages();rerenderActive();
   if(SEL&&selBar&&selBar.style.display!=='none')showSelBar();
 }
-function sizeCanvas(c,p){const d=DPR();c.width=Math.round(p.w*p.S*d);c.height=Math.round(p.h*p.S*d)}
+// 依「看得到的頁面優先」逐頁重繪，避免放大後一次重繪所有頁面卡住畫面
+let rrTok=0;var PINCHING=false;
+async function rerenderActive(){const tok=++rrTok,vr=viewer.getBoundingClientRect(),mid=(vr.top+vr.bottom)/2;
+  const L=S.pages.filter(p=>p.active).map(p=>{const r=p.el.getBoundingClientRect();return{p,vis:r.bottom>vr.top&&r.top<vr.bottom?1:0,d:Math.abs((r.top+r.bottom)/2-mid)}})
+    .sort((a,b)=>(b.vis-a.vis)||(a.d-b.d));
+  for(const o of L){if(tok!==rrTok||PINCHING)return;if(!o.p.active)continue;o.p.rendered=false;await activate(o.p,true)}
+}
+// 單張畫布像素上限：放大到 300~400% 時自動降低解析度，避免 iPad Safari 畫布過大而變白、卡頓
+const MAXPX=/iPad|iPhone|Macintosh/.test(navigator.userAgent)&&'ontouchend' in document?5e6:9e6;
+function pxScale(p){const a=p.w*p.S*p.h*p.S;return Math.max(.5,Math.min(DPR(),Math.sqrt(MAXPX/Math.max(1,a))))}
+function sizeCanvas(c,p){const d=pxScale(p);c.width=Math.round(p.w*p.S*d);c.height=Math.round(p.h*p.S*d)}
 async function activate(p,force){
   if(p.active&&!force)return;p.active=true;
   sizeCanvas(p.ink,p);rebuildCache(p);drawInk(p);
-  if(!p.rendered){p.rendered=true;await renderBg(p.bg,p,p.S*DPR())}
+  if(!p.rendered){p.rendered=true;await renderBgLive(p,p.S*pxScale(p))}
 }
-function deactivate(p){if(!p.active)return;p.active=false;p.rendered=false;p.bg.width=p.bg.height=1;p.ink.width=p.ink.height=1;p.cache=null}
+// 先在背景畫布畫好再一次換上，重繪期間保留舊畫面（不再閃白）
+async function renderBgLive(p,scale){const tok=p._rt=(p._rt||0)+1;
+  const W=Math.round(p.w*scale),H=Math.round(p.h*scale);
+  const off=document.createElement('canvas');off.width=W;off.height=H;
+  const ctx=off.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);
+  if(p.kind==='pdf'){
+    if(p.task){try{p.task.cancel()}catch(e){}p.task=null}
+    const pg=await S.pdf.getPage(p.ref);if(tok!==p._rt)return;
+    const task=pg.render({canvasContext:ctx,viewport:pg.getViewport({scale})});p.task=task;
+    try{await task.promise}catch(e){if(p.task===task)p.task=null;return}
+    if(p.task===task)p.task=null;
+  }else if(p.kind==='image'){ctx.drawImage(S.images[p.ref],0,0,W,H)}
+  if(tok!==p._rt||!p.active){off.width=off.height=0;return}
+  p.bg.width=W;p.bg.height=H;p.bg.getContext('2d').drawImage(off,0,0);off.width=off.height=0;
+}
+function deactivate(p){if(!p.active)return;p.active=false;p.rendered=false;p._rt=(p._rt||0)+1;p.bg.width=p.bg.height=1;p.ink.width=p.ink.height=1;p.cache=null}
 async function renderBg(c,p,scale){
   c.width=Math.round(p.w*scale);c.height=Math.round(p.h*scale);
   const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
@@ -758,7 +787,7 @@ const G={pts:new Map(),all:new Map(),mode:null,pen:0,penUpAt:0,touchDraw:null,ve
     if(!G.pts.size)return;
     if(G.tap&&performance.now()-G.tap.t<500&&G.scroll0){viewer.scrollLeft=G.scroll0.l;viewer.scrollTop=G.scroll0.t}
     clearTimeout(G.lpT);if(G.mode==='move')selDragEnd();
-    if(G.mode==='pinch'){pagesEl.style.transform='';pagesEl.style.willChange=''}
+    if(G.mode==='pinch'){pagesEl.style.transform='';pagesEl.style.willChange='';G.pz=null;pinchClass(false);schedulePinchRerender()}
     G.pts.clear();G.mode=null;G.tap=null;stopInertia()}};
 function stopInertia(){if(G.raf)cancelAnimationFrame(G.raf);G.raf=0}
 function startInertia(){let vx=G.vel.x,vy=G.vel.y,last=performance.now();if(Math.hypot(vx,vy)<0.15)return;
@@ -767,30 +796,48 @@ function startInertia(){let vx=G.vel.x,vy=G.vel.y,last=performance.now();if(Math
   G.raf=requestAnimationFrame(step)}
 function twoPts(){const a=[...G.pts.values()];return{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.max(1,Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y))}}
 let pzRenderT=0;
-function schedulePinchRerender(){clearTimeout(pzRenderT);pzRenderT=setTimeout(()=>{if(!G.pz&&S.pages.length)layout()},220)}
+function schedulePinchRerender(){clearTimeout(pzRenderT);pzRenderT=setTimeout(()=>{if(!G.pz&&S.pages.length){rerenderActive();if(SEL&&selBar&&selBar.style.display!=='none')showSelBar()}},180)}
+function pinchClass(on){PINCHING=on;document.body.classList.toggle('pinching',on)}
 function startPinch(){
   if(!S.pages.length){G.mode='none';return}
-  clearTimeout(pzRenderT);G.mode='pinch';G.tap=null;stopInertia();viewer.scrollTo({top:viewer.scrollTop,left:viewer.scrollLeft,behavior:'auto'});const m=twoPts(),r=viewer.getBoundingClientRect();
+  clearTimeout(pzRenderT);rrTok++;G.mode='pinch';stopInertia();
+  // 第一指先落下時若已捲動一點點，還原，避免兩指縮放一開始就跳一下
+  if(G.scroll0&&performance.now()-(G.tap?G.tap.t:0)<250){viewer.scrollLeft=G.scroll0.l;viewer.scrollTop=G.scroll0.t}
+  const m=twoPts(),r=viewer.getBoundingClientRect();
   const cx=viewer.scrollLeft+m.x-r.left,cy=viewer.scrollTop+m.y-r.top;
   G.pz={m0:m,z0:S.zoom,cx,cy,r,f:1,dx:0,dy:0};
-  pagesEl.style.transformOrigin=`${cx-pagesEl.offsetLeft}px ${cy-pagesEl.offsetTop}px`;pagesEl.style.willChange='transform';
+  pagesEl.style.transformOrigin=`${cx-pagesEl.offsetLeft}px ${cy-pagesEl.offsetTop}px`;pagesEl.style.willChange='transform';pinchClass(true);
 }
-function updatePinch(){const z=G.pz,m=twoPts();if(G.tap&&Math.abs(m.d-z.m0.d)>12)G.tap.moved=true;
-  z.f=Math.max(.4/z.z0,Math.min(4/z.z0,m.d/z.m0.d));z.dx=m.x-z.m0.x;z.dy=m.y-z.m0.y;
-  pagesEl.style.transform=`translate(${z.dx}px,${z.dy}px) scale(${z.f})`}
-function endPinch(){const z=G.pz;G.pz=null;pagesEl.style.transform='';pagesEl.style.willChange='';if(!z)return;
-  if(Math.abs(z.f-1)<0.005){viewer.scrollLeft-=z.dx;viewer.scrollTop-=z.dy;return}
+function updatePinch(){const z=G.pz;if(!z||G.pts.size<2)return;const m=twoPts();
+  let f=m.d/z.m0.d;
+  // 兩指起始距離很近（單手拇指＋食指）時，倍率對抖動很敏感 → 以較大的基準距離計算，手感更穩
+  if(z.m0.d<80){const base=80;f=(base+(m.d-z.m0.d))/base}
+  f=Math.max(.4/z.z0,Math.min(4/z.z0,f));
+  if(G.tap&&(Math.abs(f-1)>.04||Math.hypot(m.x-z.m0.x,m.y-z.m0.y)>10))G.tap.moved=true;
+  z.f=f;z.dx=m.x-z.m0.x;z.dy=m.y-z.m0.y;
+  pagesEl.style.transform=`translate3d(${z.dx}px,${z.dy}px,0) scale(${z.f})`}
+function reqPinch(){if(G.pzRaf)return;G.pzRaf=requestAnimationFrame(()=>{G.pzRaf=0;updatePinch()})}
+function endPinch(){if(G.pzRaf){cancelAnimationFrame(G.pzRaf);G.pzRaf=0}
+  const z=G.pz;G.pz=null;pagesEl.style.transform='';pagesEl.style.willChange='';pinchClass(false);if(!z)return;
+  if(Math.abs(z.f-1)<0.01){viewer.scrollLeft-=z.dx;viewer.scrollTop-=z.dy;schedulePinchRerender();return}
   let pg=S.pages[0];for(const q of S.pages)if(q.el.offsetTop<=z.cy)pg=q;
   const fx=(z.cx-pg.el.offsetLeft)/pg.el.offsetWidth,fy=(z.cy-pg.el.offsetTop)/pg.el.offsetHeight;
-  S.zoom=Math.max(.4,Math.min(4,z.z0*z.f));$('#bZoomFit').textContent=Math.round(S.zoom*100)+'%';
-  const tw=baseWidth()*S.zoom;
-  S.pages.forEach(p=>{p.S=tw/p.w;p.el.style.width=Math.round(p.w*p.S)+'px';p.el.style.height=Math.round(p.h*p.S)+'px'});
+  let nz=Math.max(.4,Math.min(4,z.z0*z.f));if(Math.abs(nz-1)<.07)nz=1;   // 接近 100% 自動吸附回「符合寬度」
+  S.zoom=nz;$('#bZoomFit').textContent=Math.round(S.zoom*100)+'%';
+  sizePages();
   viewer.scrollLeft=pg.el.offsetLeft+fx*pg.el.offsetWidth-(z.m0.x+z.dx-z.r.left);
   viewer.scrollTop=pg.el.offsetTop+fy*pg.el.offsetHeight-(z.m0.y+z.dy-z.r.top);
   schedulePinchRerender();
 }
+// 以手指位置為中心縮放（雙擊用）
+function zoomAt(z,cx,cy){if(!S.pages.length)return;z=Math.max(.4,Math.min(4,z));const r=viewer.getBoundingClientRect();
+  const px=viewer.scrollLeft+cx-r.left,py=viewer.scrollTop+cy-r.top;let pg=S.pages[0];for(const q of S.pages)if(q.el.offsetTop<=py)pg=q;
+  const fx=(px-pg.el.offsetLeft)/pg.el.offsetWidth,fy=(py-pg.el.offsetTop)/pg.el.offsetHeight;
+  S.zoom=z;$('#bZoomFit').textContent=Math.round(z*100)+'%';sizePages();
+  viewer.scrollLeft=pg.el.offsetLeft+fx*pg.el.offsetWidth-(cx-r.left);viewer.scrollTop=pg.el.offsetTop+fy*pg.el.offsetHeight-(cy-r.top);
+  schedulePinchRerender()}
 ['gesturestart','gesturechange','gestureend'].forEach(ev=>viewer.addEventListener(ev,e=>e.preventDefault(),{passive:false}));
-window.addEventListener('blur',()=>{G.pts.clear();G.all.clear();if(G.mode==='pinch'){pagesEl.style.transform='';pagesEl.style.willChange=''}G.mode=null;G.pz=null});
+window.addEventListener('blur',()=>{G.pts.clear();G.all.clear();if(G.mode==='pinch'){pagesEl.style.transform='';pagesEl.style.willChange='';pinchClass(false);G.pz=null;schedulePinchRerender()}G.mode=null});
 viewer.addEventListener('pointerdown',e=>{
   if(e.pointerType==='touch')G.all.set(e.pointerId,{x:e.clientX,y:e.clientY});
   if(e.nb||e.target.closest('#welcome'))return;
@@ -807,7 +854,7 @@ viewer.addEventListener('pointerdown',e=>{
   if(G.pts.size===1){const h=selHitClient(e.clientX,e.clientY);
     if(h){G.mode='move';G.tap=null;selDragStart(h.x,h.y);return}
     G.mode='pan';G.last=performance.now();G.vel={x:0,y:0};G.scroll0={l:viewer.scrollLeft,t:viewer.scrollTop};
-    G.tap=touch?{t:performance.now(),moved:false,max:1}:null;
+    G.tap=touch?{t:performance.now(),moved:false,max:1,x:e.clientX,y:e.clientY}:null;
     clearTimeout(G.lpT);const pid0=e.pointerId;G.lpT=setTimeout(()=>vLongPress(pid0),LP_MS)}
   else{clearTimeout(G.lpT);if(G.mode==='move'){selDragEnd();G.mode=null}if(G.pts.size===2&&G.mode!=='pinch')startPinch()}
   if(G.tap)G.tap.max=Math.max(G.tap.max,G.pts.size);
@@ -822,18 +869,24 @@ viewer.addEventListener('pointermove',e=>{
   if(G.mode==='pan'&&G.pts.size===1){viewer.scrollLeft-=dx;viewer.scrollTop-=dy;
     const now=performance.now(),dt=Math.max(1,now-G.last);G.last=now;
     G.vel={x:G.vel.x*.25+dx/dt*.75,y:G.vel.y*.25+dy/dt*.75}}
-  else if(G.mode==='pinch'&&G.pts.size>=2)updatePinch();
+  else if(G.mode==='pinch'&&G.pts.size>=2)reqPinch();
 });
 const vEnd=e=>{
   G.all.delete(e.pointerId);
-  if(!G.pts.has(e.pointerId))return;G.pts.delete(e.pointerId);
+  if(!G.pts.has(e.pointerId))return;
+  if(G.mode==='pinch'&&G.pz&&G.pts.size>=2){const q=G.pts.get(e.pointerId);q.x=e.clientX;q.y=e.clientY;updatePinch()}  // 放開前以最後位置結算
+  G.pts.delete(e.pointerId);
   if(!G.pts.size)clearTimeout(G.lpT);
   if(G.mode==='move'){if(!G.pts.size){selDragEnd();G.mode=null}return}
   if(G.mode==='pinch'&&G.pts.size<2){endPinch();G.noFling=performance.now();
     if(G.pts.size===1){G.mode='pan';G.last=performance.now();G.vel={x:0,y:0};const r=[...G.pts.values()][0]}else G.mode=null}
   else if(G.pts.size===0){if(G.mode==='pan'&&e.type==='pointerup'&&performance.now()-G.last<90&&!(G.noFling&&performance.now()-G.noFling<600))startInertia();G.mode=null}
   if(G.pts.size===0&&G.tap){const t=G.tap;G.tap=null;
-    if(!t.moved&&performance.now()-t.t<350){if(t.max===2){undo();toast('↶ 復原',900)}else if(t.max>=3){redo();toast('↷ 重做',900)}else if(SEL)clearSel()}}
+    if(!t.moved&&performance.now()-t.t<350){if(t.max===2){undo();toast('↶ 復原',900);G.lastTap=null}else if(t.max>=3){redo();toast('↷ 重做',900);G.lastTap=null}else if(SEL){clearSel();G.lastTap=null}
+      else{const now=e.timeStamp||performance.now(),L=G.lastTap;   // 單指點兩下：放大 200%／再點兩下回到符合寬度
+        if(L&&now-L.t<360&&Math.hypot(t.x-L.x,t.y-L.y)<40){G.lastTap=null;zoomAt(S.zoom>1.15?1:2,t.x,t.y)}
+        else G.lastTap={t:now,x:t.x,y:t.y}}}
+    else G.lastTap=null}
 };
 function vLongPress(id){const q=G.pts.get(id);if(!q||G.pts.size!==1||G.mode!=='pan'||Math.hypot(q.x-q.sx,q.y-q.sy)>10)return;
   stopInertia();if(G.scroll0){viewer.scrollLeft=G.scroll0.l;viewer.scrollTop=G.scroll0.t}
